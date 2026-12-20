@@ -13,6 +13,27 @@ import { ReportVisualizationsSection } from "@/components/reports/ReportVisualiz
 import { StudentProfileDialog } from "@/components/profile/StudentProfileDialog";
 import { getCompanyRounds, type CompanyRoundDetail } from "@/lib/companyDetails";
 
+const getShortlistStorageKey = (companyId?: string | null, userId?: string | null) =>
+  `ipms_shortlisted_${companyId || userId || "default"}`;
+
+const readLocalShortlists = (companyId?: string | null, userId?: string | null): string[] => {
+  try {
+    const raw = localStorage.getItem(getShortlistStorageKey(companyId, userId));
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((v) => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeLocalShortlists = (companyId: string | null | undefined, userId: string | null | undefined, ids: Iterable<string>) => {
+  try {
+    localStorage.setItem(getShortlistStorageKey(companyId, userId), JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
 const reportsCache: Record<string, {
   company: any;
   companyRounds: CompanyRoundDetail[];
@@ -104,38 +125,57 @@ export default function CompanyReports() {
       }
       setReportData(rows);
 
-      // Load already-shortlisted students from round_participants + shortlist notifications
-      const shortlisted = new Set<string>();
+      // Load already-shortlisted students from local backup + round_participants + shortlist notifications
+      const shortlisted = new Set<string>([
+        ...readLocalShortlists(comp?.id, user.id),
+        ...readLocalShortlists(null, user.id),
+      ]);
+
       if (loadedDbRounds.length > 0) {
         const rIds = loadedDbRounds.map((r) => r.id);
-        const { data: parts } = await supabase
+        const { data: parts, error: partsErr } = await supabase
           .from("round_participants")
-          .select("drive_round_id, student_id, status")
-          .in("drive_round_id", rIds)
-          .eq("status", "qualified");
+          .select("drive_round_id, student_id, status, recruiter_notes")
+          .in("drive_round_id", rIds);
+        if (partsErr) {
+          console.warn("Unable to load round_participants:", partsErr.message);
+        }
         (parts ?? []).forEach((p: any) => {
           const roundObj = loadedDbRounds.find((r) => r.id === p.drive_round_id);
-          if (roundObj) shortlisted.add(`${p.student_id}:${roundObj.round_number}`);
+          if (!roundObj) return;
+          if (p.status === "qualified") {
+            shortlisted.add(`${p.student_id}:${roundObj.round_number}`);
+          } else if (
+            roundObj.round_number > 1 &&
+            String(p.recruiter_notes || "").toLowerCase().includes("shortlisted")
+          ) {
+            shortlisted.add(`${p.student_id}:${roundObj.round_number - 1}`);
+          }
         });
       }
+
       if (rows.length > 0) {
         const sIds = Array.from(new Set(rows.map((r) => r.student_id).filter(Boolean)));
         if (sIds.length > 0) {
-          const { data: notifs } = await supabase
+          const { data: notifs, error: notifsErr } = await supabase
             .from("notifications")
-            .select("user_id, title")
+            .select("user_id, title, type")
             .in("user_id", sIds)
             .ilike("title", `%Shortlisted%${comp?.name || ""}%`);
-          (notifs ?? []).forEach((n: any) => {
-            rows.forEach((r) => {
-              if (r.student_id === n.user_id) {
-                const rNum = Number(r.tests?.pass_criteria?.round_number) || 1;
-                shortlisted.add(`${r.student_id}:${rNum}`);
-              }
+          if (!notifsErr) {
+            (notifs ?? []).forEach((n: any) => {
+              rows.forEach((r) => {
+                if (r.student_id === n.user_id) {
+                  const rNum = Number(r.tests?.pass_criteria?.round_number) || 1;
+                  shortlisted.add(`${r.student_id}:${rNum}`);
+                }
+              });
             });
-          });
+          }
         }
       }
+
+      writeLocalShortlists(comp?.id, user.id, shortlisted);
       setShortlistedIds(shortlisted);
       const nextRounds = comp?.id ? getCompanyRounds(comp, loadedDbRounds) : [];
       reportsCache[user.id] = {
@@ -175,9 +215,37 @@ export default function CompanyReports() {
     setShortlistingId(row.id);
     try {
       // 1. Mark qualified in current drive_rounds & pending in next round
-      const currentDbRound = dbRounds.find((r) => r.round_number === currentRoundNum);
+      let dbSaved = false;
+      let currentDbRound = dbRounds.find((r) => r.round_number === currentRoundNum);
+
+      // Ensure a drive_round row exists if the company hasn't synced rounds into DB yet
+      if (!currentDbRound && company?.id) {
+        const { data: createdRound, error: createRoundErr } = await supabase
+          .from("drive_rounds")
+          .upsert(
+            {
+              company_id: company.id,
+              round_number: currentRoundNum,
+              round_name: currentRoundName,
+              round_type: "test",
+              passing_logic: "cutoff_score",
+              passing_value: 60,
+              is_published: true,
+              auto_progress: false,
+              created_by: user?.id ?? null,
+            },
+            { onConflict: "company_id,round_number" }
+          )
+          .select("*")
+          .maybeSingle();
+        if (!createRoundErr && createdRound) {
+          currentDbRound = createdRound;
+          setDbRounds((prev) => [...prev.filter((r) => r.id !== createdRound.id), createdRound].sort((a, b) => a.round_number - b.round_number));
+        }
+      }
+
       if (currentDbRound) {
-        await supabase.from("round_participants").upsert(
+        const { error: curErr } = await supabase.from("round_participants").upsert(
           {
             drive_round_id: currentDbRound.id,
             student_id: studentId,
@@ -189,11 +257,47 @@ export default function CompanyReports() {
           },
           { onConflict: "drive_round_id,student_id" }
         );
+        if (curErr) {
+          console.warn("round_participants qualified upsert error:", curErr.message);
+          // Fallback: explicit update or insert in case conflict constraint isn't available
+          const { data: existing } = await supabase
+            .from("round_participants")
+            .select("id")
+            .eq("drive_round_id", currentDbRound.id)
+            .eq("student_id", studentId)
+            .maybeSingle();
+          if (existing?.id) {
+            const { error: updErr } = await supabase
+              .from("round_participants")
+              .update({
+                status: "qualified",
+                score: row.total_score ?? null,
+                recruiter_notes: `Shortlisted from ${row.tests?.title || currentRoundName}`,
+                evaluated_by: user?.id ?? null,
+                evaluated_at: new Date().toISOString(),
+              })
+              .eq("id", existing.id);
+            dbSaved = !updErr;
+          } else {
+            const { error: insErr } = await supabase.from("round_participants").insert({
+              drive_round_id: currentDbRound.id,
+              student_id: studentId,
+              status: "qualified",
+              score: row.total_score ?? null,
+              recruiter_notes: `Shortlisted from ${row.tests?.title || currentRoundName}`,
+              evaluated_by: user?.id ?? null,
+              evaluated_at: new Date().toISOString(),
+            });
+            dbSaved = !insErr;
+          }
+        } else {
+          dbSaved = true;
+        }
       }
 
       const nextDbRound = dbRounds.find((r) => r.round_number === currentRoundNum + 1);
       if (nextDbRound) {
-        await supabase.from("round_participants").upsert(
+        const { error: nextErr } = await supabase.from("round_participants").upsert(
           {
             drive_round_id: nextDbRound.id,
             student_id: studentId,
@@ -202,10 +306,13 @@ export default function CompanyReports() {
           },
           { onConflict: "drive_round_id,student_id" }
         );
+        if (nextErr) {
+          console.warn("round_participants next round upsert error:", nextErr.message);
+        }
       }
 
       // 2. Insert immediate website notification for the student
-      await supabase.from("notifications").insert({
+      const { error: notifErr } = await supabase.from("notifications").insert({
         user_id: studentId,
         title: `🎉 Shortlisted for Next Round — ${compName}`,
         message: `Congratulations ${studentName}! You cleared "${currentRoundName}" (${row.tests?.title || compName}) and have been shortlisted for ${nextRoundName}.`,
@@ -213,6 +320,9 @@ export default function CompanyReports() {
         link: "/dashboard/tests",
         read: false,
       });
+      if (notifErr) {
+        console.warn("Shortlist notification insert error:", notifErr.message);
+      }
 
       // 3. Immediately dispatch email automation from gowdaroshan49@gmail.com
       let emailSent = false;
@@ -241,6 +351,7 @@ export default function CompanyReports() {
       setShortlistedIds((prev) => {
         const next = new Set(prev);
         next.add(key);
+        writeLocalShortlists(company?.id, user?.id, next);
         if (user?.id && reportsCache[user.id]) {
           reportsCache[user.id].shortlistedIds = Array.from(next);
         }
@@ -249,7 +360,7 @@ export default function CompanyReports() {
 
       toast.success(
         emailSent
-          ? `${studentName} shortlisted! Notification & email sent from gowdaroshan49@gmail.com.`
+          ? `${studentName} shortlisted!${dbSaved ? "" : " (Run shortlist SQL migration for cross-device sync)"} Notification & email sent from gowdaroshan49@gmail.com.`
           : `${studentName} shortlisted! Website notification sent to student.`
       );
     } catch (err: any) {
