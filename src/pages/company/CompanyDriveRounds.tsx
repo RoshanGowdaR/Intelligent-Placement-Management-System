@@ -41,7 +41,9 @@ import {
   Loader2,
   Search,
   ExternalLink,
+  Eye,
 } from "lucide-react";
+import { CompanyDetailsDialog } from "@/components/company/CompanyDetailsDialog";
 import { toast } from "sonner";
 import {
   openRound,
@@ -86,6 +88,9 @@ export default function CompanyDriveRounds() {
   // Publish Dialog
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
+
+  // Company More Details Dialog
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Action Loading
   const [actionLoading, setActionLoading] = useState(false);
@@ -303,12 +308,27 @@ export default function CompanyDriveRounds() {
           </p>
         </div>
 
-        <Button
-          onClick={() => setBuilderOpen(true)}
-          className="rounded-xl bg-primary text-white font-semibold gap-2 shadow-[0_0_20px_rgba(108,92,231,0.4)]"
-        >
-          <Plus className="h-4 w-4" /> Add Next Round
-        </Button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <Badge variant="outline" className="text-xs font-bold border-primary/30 text-primary px-3 py-1.5">
+            {rounds.length} {rounds.length === 1 ? "Round" : "Rounds"} Configured
+          </Badge>
+          {company && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDetailsOpen(true)}
+              className="rounded-xl border-primary/40 text-primary hover:bg-primary/10 font-semibold gap-1.5"
+            >
+              <Eye className="h-4 w-4" /> More Details
+            </Button>
+          )}
+          <Button
+            onClick={() => setBuilderOpen(true)}
+            className="rounded-xl bg-primary text-white font-semibold gap-2 shadow-[0_0_20px_rgba(108,92,231,0.4)]"
+          >
+            <Plus className="h-4 w-4" /> Add Next Round
+          </Button>
+        </div>
       </div>
 
       {/* 2. Pipeline Funnel Step Progression */}
@@ -792,6 +812,15 @@ export default function CompanyDriveRounds() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <CompanyDetailsDialog
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+        company={company}
+        viewerRole="company"
+        dbRounds={rounds}
+        defaultTab="rounds"
+      />
 
     </div>
   );

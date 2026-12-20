@@ -6,14 +6,19 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import CompanyLogo from "@/components/CompanyLogo";
+import { CompanyDetailsDialog } from "@/components/company/CompanyDetailsDialog";
+import { evaluateStudentEligibility, getCompanyRounds } from "@/lib/companyDetails";
 import {
   Search, Building2, CheckCircle2, XCircle, ArrowRight, Briefcase,
-  MapPin, DollarSign, Sparkles, Filter, ShieldCheck, Globe
+  MapPin, DollarSign, Sparkles, Filter, ShieldCheck, Globe, Layers, Eye
 } from "lucide-react";
 
 export default function StudentCompanies() {
   const { user } = useAuth();
   const [companies, setCompanies] = useState<any[]>([]);
+  const [roundsByCompany, setRoundsByCompany] = useState<Record<string, any[]>>({});
+  const [selectedCompany, setSelectedCompany] = useState<any | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [profile, setProfile] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [filterMode, setFilterMode] = useState<"all" | "eligible">("all");
@@ -24,7 +29,7 @@ export default function StudentCompanies() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [compRes, profRes, notifRes, invitesRes] = await Promise.all([
+        const [compRes, profRes, notifRes, roundsRes] = await Promise.all([
           supabase.from("companies").select("*").order("created_at", { ascending: false }),
           supabase.from("profiles").select("*").eq("id", user.id).single(),
           supabase
@@ -32,10 +37,18 @@ export default function StudentCompanies() {
             .select("title, message, created_at")
             .ilike("title", "%New Company Onboarded%")
             .order("created_at", { ascending: false }),
-          supabase.from("company_invites" as any).select("*"),
+          supabase.from("drive_rounds").select("*").order("round_number", { ascending: true }),
         ]);
 
-        let compList = compRes.data ?? [];
+        const rMap: Record<string, any[]> = {};
+        (roundsRes.data ?? []).forEach((r: any) => {
+          if (!r.company_id) return;
+          if (!rMap[r.company_id]) rMap[r.company_id] = [];
+          rMap[r.company_id].push(r);
+        });
+        setRoundsByCompany(rMap);
+
+        let compList: any[] = compRes.data ?? [];
 
         // If companies table is empty or missing onboarded companies from notifications, reconstruct them
         const onboardedNotifs = notifRes.data ?? [];
@@ -87,8 +100,17 @@ export default function StudentCompanies() {
             id: "comp-google-campus-2026",
             name: "GOOGLE",
             logo_url: "https://upload.wikimedia.org/wikipedia/commons/2/2f/Google_2015_logo.svg",
-            contact_info: { logo_url: "https://upload.wikimedia.org/wikipedia/commons/2/2f/Google_2015_logo.svg" },
+            contact_info: {
+              logo_url: "https://upload.wikimedia.org/wikipedia/commons/2/2f/Google_2015_logo.svg",
+              rounds_detail: [
+                { id: "g1", name: "Round 1: Online Coding & Algorithmic Assessment", type: "test", durationMinutes: 90, platform: "Google Assessment Platform", passingCutoff: 70 },
+                { id: "g2", name: "Round 2: Technical Interview I (DSA & Problem Solving)", type: "interview", durationMinutes: 45, platform: "Google Meet", passingCutoff: 75 },
+                { id: "g3", name: "Round 3: Technical Interview II (System Design)", type: "interview", durationMinutes: 45, platform: "Google Meet", passingCutoff: 75 },
+                { id: "g4", name: "Round 4: Googleyness & Leadership Interview", type: "other", durationMinutes: 45, platform: "Google Meet", passingCutoff: 70 },
+              ],
+            },
             job_role: "Software Development Engineer (Campus 2026)",
+            job_type: "Full-time",
             salary_package: "24 - 32 LPA",
             job_location: "Bengaluru / Hyderabad, India",
             industry: "Internet & Cloud Technology",
@@ -102,8 +124,16 @@ export default function StudentCompanies() {
             id: "comp-microsoft-sde-2026",
             name: "MICROSOFT",
             logo_url: "https://upload.wikimedia.org/wikipedia/commons/9/96/Microsoft_logo_%282012%29.svg",
-            contact_info: { logo_url: "https://upload.wikimedia.org/wikipedia/commons/9/96/Microsoft_logo_%282012%29.svg" },
+            contact_info: {
+              logo_url: "https://upload.wikimedia.org/wikipedia/commons/9/96/Microsoft_logo_%282012%29.svg",
+              rounds_detail: [
+                { id: "m1", name: "Round 1: Online Technical Assessment", type: "test", durationMinutes: 75, platform: "Codility / IPMS Platform", passingCutoff: 65 },
+                { id: "m2", name: "Round 2: Technical Interview (Core CS & Azure)", type: "interview", durationMinutes: 45, platform: "Microsoft Teams", passingCutoff: 70 },
+                { id: "m3", name: "Round 3: AA / Hiring Manager Round", type: "other", durationMinutes: 45, platform: "Microsoft Teams", passingCutoff: 65 },
+              ],
+            },
             job_role: "Software Engineer - Core Platform & Azure",
+            job_type: "Full-time",
             salary_package: "18 - 24 LPA",
             job_location: "Bengaluru / Hyderabad, Hybrid",
             industry: "Enterprise Cloud & Software",
@@ -117,8 +147,16 @@ export default function StudentCompanies() {
             id: "comp-amazon-sde-2026",
             name: "AMAZON",
             logo_url: "https://upload.wikimedia.org/wikipedia/commons/4/4a/Amazon_icon.svg",
-            contact_info: { logo_url: "https://upload.wikimedia.org/wikipedia/commons/4/4a/Amazon_icon.svg" },
+            contact_info: {
+              logo_url: "https://upload.wikimedia.org/wikipedia/commons/4/4a/Amazon_icon.svg",
+              rounds_detail: [
+                { id: "a1", name: "Round 1: Online Coding & Work Style Assessment", type: "test", durationMinutes: 90, platform: "Amazon Chime / HackerRank", passingCutoff: 65 },
+                { id: "a2", name: "Round 2: Technical Interview (DSA & OS)", type: "interview", durationMinutes: 60, platform: "Amazon Chime", passingCutoff: 70 },
+                { id: "a3", name: "Round 3: Bar Raiser & Leadership Principles", type: "interview", durationMinutes: 60, platform: "Amazon Chime", passingCutoff: 70 },
+              ],
+            },
             job_role: "Graduate SDE - AWS Cloud & Systems",
+            job_type: "Full-time",
             salary_package: "16 - 22 LPA",
             job_location: "Bengaluru / Chennai, India",
             industry: "E-Commerce & AWS Cloud",
@@ -132,8 +170,16 @@ export default function StudentCompanies() {
             id: "comp-tcs-digital-2026",
             name: "TCS",
             logo_url: "https://upload.wikimedia.org/wikipedia/commons/8/8e/Tata_logo.svg",
-            contact_info: { logo_url: "https://upload.wikimedia.org/wikipedia/commons/8/8e/Tata_logo.svg" },
+            contact_info: {
+              logo_url: "https://upload.wikimedia.org/wikipedia/commons/8/8e/Tata_logo.svg",
+              rounds_detail: [
+                { id: "t1", name: "Round 1: TCS NQT / Online Aptitude & Coding Test", type: "test", durationMinutes: 120, platform: "iON Assessment Center", passingCutoff: 60 },
+                { id: "t2", name: "Round 2: Technical Interview", type: "interview", durationMinutes: 40, platform: "On-Campus / MS Teams", passingCutoff: 65 },
+                { id: "t3", name: "Round 3: Managerial & HR Interview", type: "other", durationMinutes: 30, platform: "On-Campus / MS Teams", passingCutoff: 60 },
+              ],
+            },
             job_role: "Software Development Engineer (Digital / Prime)",
+            job_type: "Full-time",
             salary_package: "9 - 14 LPA",
             job_location: "Bengaluru, Pan-India",
             industry: "Technology & Global IT Services",
@@ -164,12 +210,7 @@ export default function StudentCompanies() {
   }, [user]);
 
   const checkEligibility = (company: any) => {
-    const criteria = (company.eligibility_criteria as Record<string, any>) ?? {};
-    const allowedBranches = (company.allowed_branches as string[]) ?? [];
-    const cgpaOk = !criteria.min_cgpa || (profile?.cgpa && profile.cgpa >= criteria.min_cgpa);
-    const yearOk = !criteria.year_of_passing || (profile?.year_of_passing && profile.year_of_passing === criteria.year_of_passing);
-    const branchOk = allowedBranches.length === 0 || (profile?.branch && allowedBranches.includes(profile.branch));
-    return cgpaOk && yearOk && branchOk;
+    return evaluateStudentEligibility(company, profile).isEligible;
   };
 
   const filtered = companies.filter(c => {
@@ -264,102 +305,139 @@ export default function StudentCompanies() {
         {filtered.map((c) => {
           const eligible = checkEligibility(c);
           const skills = (c.skills_priority as string[]) ?? [];
+          const rounds = getCompanyRounds(c, roundsByCompany[c.id]);
 
           return (
-            <Link key={c.id} to={`/dashboard/companies/${c.id}`}>
-              <div className="h-full rounded-3xl bg-card border border-border/60 hover:border-[#5b51d8]/50 hover:shadow-lg transition-all p-6 flex flex-col justify-between gap-5 group cursor-pointer">
-                
-                {/* Header: Name + Eligibility Badge */}
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <CompanyLogo
-                        name={c.name}
-                        logoUrl={(c.contact_info as any)?.logo_url || c.logo_url}
-                        size="lg"
-                        className="shadow-sm"
-                      />
-                      <div>
-                        <h3 className="font-display text-base font-extrabold text-foreground group-hover:text-[#5b51d8] transition-colors line-clamp-1">
-                          {c.name}
-                        </h3>
-                        <p className="text-[11px] text-muted-foreground font-medium">
-                          {c.industry || "Enterprise Technology"}
-                        </p>
-                      </div>
+            <div
+              key={c.id}
+              className="h-full rounded-3xl bg-card border border-border/60 hover:border-[#5b51d8]/50 hover:shadow-lg transition-all p-6 flex flex-col justify-between gap-5 group"
+            >
+              {/* Header: Name + Eligibility Badge */}
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <CompanyLogo
+                      name={c.name}
+                      logoUrl={(c.contact_info as any)?.logo_url || c.logo_url}
+                      size="lg"
+                      className="shadow-sm shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-display text-base font-extrabold text-foreground group-hover:text-[#5b51d8] transition-colors line-clamp-1">
+                        {c.name}
+                      </h3>
+                      <p className="text-[11px] text-muted-foreground font-medium line-clamp-1">
+                        {c.industry || "Enterprise Technology"}
+                      </p>
                     </div>
-
-                    <Badge
-                      className={
-                        eligible
-                          ? "bg-emerald-500/15 text-emerald-600 border-emerald-500/30 text-[10px] font-bold shrink-0 gap-1"
-                          : "bg-rose-500/15 text-rose-600 border-rose-500/30 text-[10px] font-bold shrink-0 gap-1"
-                      }
-                    >
-                      {eligible ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-                      {eligible ? "Eligible" : "Criteria Pending"}
-                    </Badge>
                   </div>
 
-                  {/* Role & Package Badges */}
-                  <div className="space-y-1.5 pt-1">
-                    {c.job_role && (
-                      <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-                        <Briefcase className="h-3.5 w-3.5 text-[#5b51d8] shrink-0" />
-                        <span className="line-clamp-1">{c.job_role}</span>
-                      </div>
+                  <Badge
+                    className={
+                      eligible
+                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30 text-[10px] font-bold shrink-0 gap-1 whitespace-nowrap"
+                        : "bg-rose-500/15 text-rose-600 dark:text-rose-300 border-rose-500/30 text-[10px] font-bold shrink-0 gap-1 whitespace-nowrap"
+                    }
+                  >
+                    {eligible ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
+                    {eligible ? "Eligible" : "Not eligible"}
+                  </Badge>
+                </div>
+
+                {/* Role & Package Badges */}
+                <div className="space-y-1.5 pt-1">
+                  {c.job_role && (
+                    <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                      <Briefcase className="h-3.5 w-3.5 text-[#5b51d8] shrink-0" />
+                      <span className="line-clamp-1">{c.job_role}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+                    {c.salary_package && (
+                      <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                        <DollarSign className="h-3 w-3" /> {c.salary_package}
+                      </span>
                     )}
-
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-                      {c.salary_package && (
-                        <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400 font-mono">
-                          <DollarSign className="h-3 w-3" /> {c.salary_package}
-                        </span>
-                      )}
-                      {c.job_location && (
-                        <span className="flex items-center gap-1">
-                          <MapPin className="h-3 w-3" /> {c.job_location}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Description snippet */}
-                  {c.description && (
-                    <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                      {c.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Footer: Skills + Action CTA */}
-                <div className="space-y-4 pt-3 border-t border-border/40">
-                  {skills.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {skills.slice(0, 3).map((s, i) => (
-                        <span
-                          key={i}
-                          className="px-2.5 py-0.5 rounded-lg bg-muted/60 text-[10px] font-semibold text-muted-foreground"
-                        >
-                          {s}
-                        </span>
-                      ))}
-                      {skills.length > 3 && (
-                        <span className="px-1.5 py-0.5 rounded-lg bg-muted/30 text-[10px] text-muted-foreground">
-                          +{skills.length - 3}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="flex items-center justify-between text-xs font-bold text-[#5b51d8] group-hover:translate-x-0.5 transition-transform">
-                    <span>Explore Drive &amp; Rounds</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    {c.job_location && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="h-3 w-3" /> {c.job_location}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#5b51d8]">
+                      <Layers className="h-3 w-3" /> {rounds.length} {rounds.length === 1 ? "Round" : "Rounds"}
+                    </span>
                   </div>
                 </div>
 
+                {/* Compact Round Details Preview */}
+                {rounds.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {rounds.slice(0, 2).map((r) => (
+                      <span
+                        key={r.id}
+                        className="px-2 py-0.5 rounded-md bg-primary/10 text-primary text-[10px] font-medium line-clamp-1 max-w-full"
+                      >
+                        R{r.roundNumber}: {r.name.replace(/^Round\s*\d+:\s*/i, "")}
+                      </span>
+                    ))}
+                    {rounds.length > 2 && (
+                      <span className="px-2 py-0.5 rounded-md bg-muted text-muted-foreground text-[10px] font-medium">
+                        +{rounds.length - 2} more
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Description snippet */}
+                {c.description && (
+                  <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                    {c.description}
+                  </p>
+                )}
               </div>
-            </Link>
+
+              {/* Footer: Skills + More Details Button */}
+              <div className="space-y-3 pt-3 border-t border-border/40">
+                {skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {skills.slice(0, 3).map((s, i) => (
+                      <span
+                        key={i}
+                        className="px-2.5 py-0.5 rounded-lg bg-muted/60 text-[10px] font-semibold text-muted-foreground"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                    {skills.length > 3 && (
+                      <span className="px-1.5 py-0.5 rounded-lg bg-muted/30 text-[10px] text-muted-foreground">
+                        +{skills.length - 3}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="flex-1 rounded-xl bg-[#5b51d8] hover:bg-[#4d43cc] text-white text-xs font-bold gap-1.5"
+                    onClick={() => {
+                      setSelectedCompany(c);
+                      setDetailsOpen(true);
+                    }}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    More Details
+                  </Button>
+                  <Button asChild size="sm" variant="outline" className="rounded-xl text-xs font-semibold gap-1 shrink-0">
+                    <Link to={`/dashboard/companies/${c.id}`}>
+                      Open <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            </div>
           );
         })}
 
@@ -371,6 +449,15 @@ export default function StudentCompanies() {
           </div>
         )}
       </div>
+
+      <CompanyDetailsDialog
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+        company={selectedCompany}
+        viewerRole="student"
+        studentProfile={profile}
+        dbRounds={selectedCompany ? roundsByCompany[selectedCompany.id] : null}
+      />
 
     </div>
   );

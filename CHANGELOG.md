@@ -4,6 +4,35 @@ All notable changes to the **Intelligent Placement Management System (IPMS)** ar
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-20
+
+### Added
+- **Superset-Style 3-Section Company "More Details" View (`CompanyDetailsDialog.tsx`, `src/lib/companyDetails.ts`)**:
+  - Reusable 3-tab modal and inline page view (`CompanyDetailsContent`) for **Students, Admins, and Recruiters**:
+    1. **Job Description (Role Details)**: Opening overview (role, functions, CTC with fixed/variable breakdown, job type, location, bond, website), description, required skills (with matched badges for students), and **JD PDF** section with **in-website Preview** (`<object>`/`<iframe>`) and **Download** options (shown strictly in Role Details).
+    2. **Rounds Details (Hiring Workflow)**: Vertical timeline stepper showing total round count and every round's title, type, duration (minutes), platform/venue, and passing cutoff (%).
+    3. **Eligibility Criteria**: Live `Eligible` / `Not eligible` verdict and tab indicator for students with per-criterion checklist comparing company requirements vs. student profile values (CGPA, backlogs, normalized branch matching, batch/graduation year, 10th/12th %).
+- **Cross-Portal Rounds Visibility & More Details Triggers**:
+  - **Students (`StudentCompanies.tsx`, `CompanyDetail.tsx`)**: Rounds count badge, compact round preview chips, and **`More Details`** button on every company card; full 3-section view on `/dashboard/companies/:id`.
+  - **Admins (`AdminCompanies.tsx`)**: Added **`Rounds`** column, **`More Details`** button on every company row, and JD PDF upload/replace/remove inside the Add/Edit Company modal.
+  - **Recruiters (`CompanyDashboard.tsx`, `CompanyDriveRounds.tsx`)**: Added **`Selection Rounds & Pipeline`** overview card, round count badge, and **`More Details`** button.
+- **JD PDF Upload in Recruiter Onboarding (`CompanyOnboarding.tsx`)**:
+  - Added PDF attachment support (Supabase Storage bucket `jd-documents` with inline fallback under 2 MB), `job_type`, and `bond_details` fields.
+- **Database Migration (`20261220000000_complete_invite_role_rls_and_jd_pdf.sql`)**:
+  - Adds `jd_pdf_url`/`jd_pdf_name` columns, `jd-documents` storage bucket policies, comprehensive RLS policies for `company_invites`, `companies`, `user_roles`, `drive_rounds`, and `notifications`, plus `SECURITY DEFINER` RPC `public.claim_invited_role()` and updated `handle_new_user()` trigger.
+- **Unit Tests (`src/test/CompanyDetails.test.ts`)**: Added 6 tests covering branch alias normalization, round merging, `selection_process` parsing, eligibility evaluation, and JD PDF extraction.
+
+### Fixed
+- **Invited Admin & Recruiter Accounts Logging in as Students (`useAuth.tsx`, `Login.tsx`, `Signup.tsx`, `AdminSettings.tsx`)**:
+  - Extracted authoritative `resolveUserRole()` preferring `admin > company > student` (fixing `existingRoles[0]` picking the trigger-created `student` role over `admin`/`company`).
+  - Stopped `useAuth` from revoking `admin`/`company` roles or deleting `companies` rows when `company_invites` returns an RLS/network error — revocation now only occurs when the query succeeds with zero matching invites.
+  - Updated `Login.tsx` `navigateByRole()` to await `refreshRole()` / `resolveUserRole()` instead of checking stale `user_roles`, and preserved `admin_invite` tokens across OAuth redirects.
+  - Updated `Signup.tsx` to preserve invite tokens/metadata across email verification and OAuth, display recruiter invite banners, and route incomplete recruiters to `/company/onboarding`.
+  - Fixed `AdminSettings.tsx` `manuallyActivateAdmin` (removed misleading local-browser `localStorage` write), fixed MFA verification code digit filter (`/D/g` → `/\D/g`), and stopped `sendRecruiterInvite` / `useAuth` from inserting duplicate blank `companies` rows (e.g., `"Disha N Jain"`).
+  - Updated `CompanyOnboarding.tsx` to call `claim_invited_role()` before saving and show the exact migration file for any 403 error.
+
+---
+
 ## [3.2.0] - 2026-11-13
 
 ### Added

@@ -1,9 +1,9 @@
-# 🎓 Intelligent Placement Management System (IPMS v3.2)
+# 🎓 Intelligent Placement Management System (IPMS v3.3)
 
 > **Autonomous Campus Placement, AI Anti-Cheat Proctoring & Recruitment Intelligence Ecosystem — Malnad College of Engineering, Hassan**
 
 [![CI Status](https://img.shields.io/badge/CI-Passing-brightgreen?style=for-the-badge&logo=github-actions)](https://github.com/RoshanGowdaR/Intelligent-Placement-Management-System/actions)
-[![Tests](https://img.shields.io/badge/Tests-78%20Passed-brightgreen?style=for-the-badge&logo=vitest)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Tests-84%20Passed-brightgreen?style=for-the-badge&logo=vitest)](https://vitest.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![React 18](https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react)](https://reactjs.org/)
 [![Supabase](https://img.shields.io/badge/Database-Supabase%20Postgres-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
@@ -38,6 +38,8 @@ Traditional university campus placements rely heavily on unverified spreadsheets
 **IPMS** transforms campus recruitment into an autonomous, forensic-grade, AI-orchestrated platform:
 - **Zero-Trust Proctoring**: Client-side computer vision (`@tensorflow-models/coco-ssd` with `mobilenet_v2` primary + `@tensorflow-models/blazeface` + native `FaceDetector`) detects prohibited gadgets, multiple people, and gaze away in real time with strict confidence floors, geometric bounding-box checks, and zero video upload.
 - **Universal Admin 2FA Protection**: Destructive admin operations (deleting companies, tests, reports, notifications, or cancelling recruiter/admin invites) require TOTP 2FA verification via `AdminDeleteWith2FADialog` bound to `gowdaroshan49@gmail.com`.
+- **Superset-Style Company Details & Rounds Visibility**: Students, Admins, and Recruiters see round counts, detailed round pipelines, and a **`More Details`** 3-section modal (`Job Description` with **JD PDF Preview & Download**, `Rounds Details` timeline, and `Eligibility Criteria` with live student `Eligible` / `Not eligible` comparison).
+- **Atomic Invite Role Claiming**: `resolveUserRole()` + `public.claim_invited_role()` RPC + `handle_new_user()` trigger ensure invited Admins and Recruiters always route to `/admin` or `/company/onboarding` (never falling back to `student` on transient RLS errors).
 - **Interactive Report Visualizations & Ask AI Builder**: Admins and recruiters can generate 7 built-in Recharts visualizations directly below any filtered report, plus describe custom charts via **"Ask AI for More"** (`ReportVisualizationsSection.tsx` / `reportVisualizations.ts`).
 - **Automated Sequential Drive Gating**: Dynamically enforces recruitment rounds (Round 1 &rarr; Round 2 &rarr; Round 3) using customizable passing logic (`cutoff_score`, `top_n`, `top_percent`).
 - **Placement AI Oracle**: A live database intelligence engine (Google Gemini 2.5 Flash / Groq) that synthesizes institutional telemetry into interactive Recharts bar charts, KPI cards, and forensic audit logs.
@@ -136,7 +138,7 @@ npm run dev
 npm run dev           # Start Vite local HMR server (http://localhost:5173)
 npm run typecheck     # Run root tsconfig check (app config: npx tsc -p tsconfig.app.json --noEmit)
 npm run lint          # Run ESLint across codebase
-npm test              # Run full Vitest suite (16 suites, 78 tests)
+npm test              # Run full Vitest suite (17 suites, 84 tests)
 npm run test:backend  # Run backend recruitment & proctor engine tests
 npm run build         # Production bundling with Vite (dist/)
 npm run preview       # Preview production build locally
@@ -243,7 +245,7 @@ The Placement AI Oracle (`/admin/ai`, `/company/ai`) features an unredacted fore
 IPMS maintains an automated testing suite implemented with **Vitest**:
 
 ```bash
-# Run all 16 test suites (78 unit and integration tests)
+# Run all 17 test suites (84 unit and integration tests)
 npm test
 
 # Run backend services, recruitment engine, and proctor scoring tests
@@ -258,6 +260,7 @@ npx tsc -p tsconfig.app.json --noEmit
 - `AntiCheat.test.ts`: Tab switch counters, fullscreen departure handlers, auto-submit violation limits.
 - `EligibilityChecker.test.ts`: CGPA cutoffs, backlog restrictions, branch gating.
 - `PassingLogic.test.ts`: `cutoff_score`, `top_n`, and `top_percent` recruitment logic.
+- `CompanyDetails.test.ts`: Branch alias normalization, round merging, eligibility criteria evaluation, and JD PDF metadata extraction.
 - `ProctorEval.test.ts`: Confidence floors, bounding-box plausibility, and gadget classification rules.
 - `ReportVisualizations.test.ts`: Report chart aggregation and AI fallback chart generation.
 - `RoundStateMachine.test.ts` & `RoundGating.test.ts`: Sequential drive progression and gating rules.
@@ -311,7 +314,7 @@ docker run -d -p 8080:80 --name ipms-container ipms:latest
 - [x] Project dependencies and `package-lock.json` committed with zero peer dependency conflicts.
 - [x] No API keys, credentials, or `.env` files committed to Git.
 - [x] Strict input validation, document size quotas, and Row Level Security (RLS) active.
-- [x] Automated test suite passing with 78 tests across 16 test suites (`npm test`).
+- [x] Automated test suite passing with 84 tests across 17 test suites (`npm test`).
 - [x] Production Vite build verified (`npm run build`).
 
 ### Delivery

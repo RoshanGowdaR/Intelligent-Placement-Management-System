@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchCompanyForUser } from "@/lib/companyLookup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -81,7 +82,18 @@ export default function Signup() {
     if (provider === "google") setIsGoogleLoading(true);
     if (provider === "apple") setIsAppleLoading(true);
     try {
-      const redirectTo = `${window.location.origin}/login`;
+      if (adminInviteToken) {
+        localStorage.setItem("pending_admin_invite", adminInviteToken);
+        if (inviteEmail) localStorage.setItem("pending_admin_email", inviteEmail.toLowerCase());
+      }
+      if (companyInviteToken) {
+        localStorage.setItem("pending_company_invite", companyInviteToken);
+      }
+      if (requestedRole === "company" || companyInviteToken) {
+        localStorage.setItem("pending_company_role", "company");
+      }
+      const query = window.location.search || "";
+      const redirectTo = `${window.location.origin}/login${query}`;
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo, skipBrowserRedirect: true },
@@ -98,7 +110,19 @@ export default function Signup() {
 
   useEffect(() => {
     if (!loading && user && role) {
-      navigate(role === "admin" ? "/admin" : role === "company" ? "/company" : "/dashboard", { replace: true });
+      if (role === "admin") {
+        navigate("/admin", { replace: true });
+      } else if (role === "company") {
+        fetchCompanyForUser(user.id, user.email, "id, job_role, salary_package, contact_info").then((comp) => {
+          const contact = (comp?.contact_info as any) || {};
+          const isComplete = Boolean(
+            comp && (contact.onboarding_completed === true || (comp.job_role && comp.salary_package))
+          );
+          navigate(isComplete ? "/company" : "/company/onboarding", { replace: true });
+        });
+      } else {
+        navigate("/dashboard", { replace: true });
+      }
     }
   }, [loading, user, role, navigate]);
 
@@ -106,9 +130,19 @@ export default function Signup() {
     e.preventDefault();
     if (password.length < 6) { toast.error("Password must be at least 6 characters"); return; }
     setIsLoading(true);
-    const { error } = await signUp(email, password, name);
+    const meta: Record<string, any> = {};
+    if (adminInviteToken) {
+      meta.invited_role = "admin";
+      meta.admin_invite_token = adminInviteToken;
+      meta.emailRedirectTo = `${window.location.origin}/login?admin_invite=${encodeURIComponent(adminInviteToken)}&email=${encodeURIComponent(email.trim())}`;
+    } else if (companyInviteToken || requestedRole === "company") {
+      meta.invited_role = "company";
+      if (companyInviteToken) meta.company_invite_token = companyInviteToken;
+      meta.emailRedirectTo = `${window.location.origin}/login?company_invite=${encodeURIComponent(companyInviteToken || "")}&role=company&email=${encodeURIComponent(email.trim())}`;
+    }
+    const { error } = await signUp(email, password, name, meta);
     setIsLoading(false);
-    if (error) { toast.error(error.message); } else { toast.success("Check your email to verify your account!"); }
+    if (error) { toast.error(error.message); } else { toast.success("Check your email to verify your account, then sign in!"); }
   };
 
   return (
@@ -147,6 +181,18 @@ export default function Signup() {
               <p className="mt-1.5 text-xs text-foreground/90 leading-relaxed">
                 You have been invited to join the <strong>Placement Administration</strong> team.
                 {inviteEmail ? <> Setting up access for <strong>{inviteEmail}</strong>.</> : " Enter your details to activate your administrative privileges."}
+              </p>
+            </div>
+          )}
+
+          {!adminInviteToken && (companyInviteToken || requestedRole === "company") && (
+            <div className="mt-6 rounded-2xl border-2 border-primary/50 bg-primary/10 p-4 shadow-sm text-left">
+              <div className="flex items-center gap-2 font-bold text-sm text-primary">
+                <ShieldCheck className="h-5 w-5 text-primary" /> Verified Recruiter Invitation
+              </div>
+              <p className="mt-1.5 text-xs text-foreground/90 leading-relaxed">
+                You have been invited as a <strong>Campus Recruitment Partner</strong>.
+                {inviteEmail ? <> Sign up with <strong>{inviteEmail}</strong> to launch your drive onboarding.</> : " Enter your details to access the Recruiter Onboarding Portal."}
               </p>
             </div>
           )}

@@ -9,12 +9,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Search, Mail } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Mail, Eye, Layers, FileText, Loader2, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import CompanyLogo from "@/components/CompanyLogo";
 import { InviteCompanyDialog } from "@/components/admin/InviteCompanyDialog";
 import { AdminDeleteWith2FADialog, AdminDeleteTarget } from "@/components/admin/AdminDeleteWith2FADialog";
+import { CompanyDetailsDialog } from "@/components/company/CompanyDetailsDialog";
+import { getCompanyRounds, getCompanyJdPdf } from "@/lib/companyDetails";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Company = Tables<"companies">;
@@ -23,22 +25,36 @@ const defaultForm = {
   name: "", description: "", jobRole: "", salaryPackage: "", jobLocation: "",
   jobType: "Full-time", minCgpa: "", yearOfPassing: "", skillsCutoff: "",
   requiredSkills: "", maxBacklogs: "0", allowedBranches: "", bondDetails: "",
-  selectionProcess: "", requirements: "",
+  selectionProcess: "", requirements: "", jdPdfUrl: "", jdPdfName: "",
 };
 
 export default function AdminCompanies() {
   const [companies, setCompanies] = useState<Company[]>([]);
+  const [roundsByCompany, setRoundsByCompany] = useState<Record<string, any[]>>({});
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<Company | null>(null);
   const [form, setForm] = useState({ ...defaultForm });
+  const [uploadingJd, setUploadingJd] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminDeleteTarget | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [detailsCompany, setDetailsCompany] = useState<Company | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const fetchCompanies = async () => {
-    const { data } = await supabase.from("companies").select("*").order("created_at", { ascending: false });
-    setCompanies(data ?? []);
+    const [compRes, roundsRes] = await Promise.all([
+      supabase.from("companies").select("*").order("created_at", { ascending: false }),
+      supabase.from("drive_rounds").select("*").order("round_number", { ascending: true }),
+    ]);
+    setCompanies(compRes.data ?? []);
+    const map: Record<string, any[]> = {};
+    (roundsRes.data ?? []).forEach((r: any) => {
+      if (!r.company_id) return;
+      if (!map[r.company_id]) map[r.company_id] = [];
+      map[r.company_id].push(r);
+    });
+    setRoundsByCompany(map);
   };
 
   useEffect(() => { fetchCompanies(); }, []);
@@ -57,6 +73,7 @@ export default function AdminCompanies() {
     const processList = form.selectionProcess.split(",").map(s => s.trim()).filter(Boolean);
     const requirementsList = form.requirements.split("\n").map(s => s.trim()).filter(Boolean);
 
+    const existingContact = ((editing as any)?.contact_info as Record<string, any>) ?? {};
     const payload = {
       name: form.name,
       description: form.description || null,
@@ -71,6 +88,12 @@ export default function AdminCompanies() {
       bond_details: form.bondDetails || null,
       selection_process: processList,
       requirements: requirementsList,
+      contact_info: {
+        ...existingContact,
+        job_type: form.jobType,
+        jd_pdf_url: form.jdPdfUrl || null,
+        jd_pdf_name: form.jdPdfName || null,
+      },
     };
 
     if (editing) {
@@ -99,6 +122,7 @@ export default function AdminCompanies() {
     const branches = ((c as any).allowed_branches as string[]) ?? [];
     const process = ((c as any).selection_process as string[]) ?? [];
     const reqs = ((c as any).requirements as string[]) ?? [];
+    const jdPdf = getCompanyJdPdf(c);
     setForm({
       name: c.name,
       description: (c as any).description ?? "",
@@ -115,9 +139,55 @@ export default function AdminCompanies() {
       bondDetails: (c as any).bond_details ?? "",
       selectionProcess: process.join(", "),
       requirements: reqs.join("\n"),
+      jdPdfUrl: jdPdf?.url ?? "",
+      jdPdfName: jdPdf?.name ?? "",
     });
     setEditing(c);
     setOpen(true);
+  };
+
+  const handleAdminJdUpload = async (file: File) => {
+    if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      toast.error("Please upload a PDF file.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("JD PDF must be 5 MB or smaller.");
+      return;
+    }
+    setUploadingJd(true);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = `admin/${Date.now()}-${safeName}`;
+      const { data, error } = await supabase.storage
+        .from("jd-documents")
+        .upload(path, file, { upsert: true, contentType: "application/pdf" });
+      if (!error && data) {
+        const { data: pub } = supabase.storage.from("jd-documents").getPublicUrl(path);
+        if (pub?.publicUrl) {
+          setForm((p) => ({ ...p, jdPdfUrl: pub.publicUrl, jdPdfName: file.name }));
+          toast.success(`JD PDF attached: ${file.name}`);
+          return;
+        }
+      }
+      if (file.size <= 2 * 1024 * 1024) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Could not read PDF"));
+          reader.readAsDataURL(file);
+        });
+        setForm((p) => ({ ...p, jdPdfUrl: dataUrl, jdPdfName: file.name }));
+        toast.success(`JD PDF attached: ${file.name}`);
+      } else {
+        toast.error("Please upload a PDF under 2 MB or run the latest SQL migration to enable bucket storage.");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload JD PDF");
+    } finally {
+      setUploadingJd(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -131,7 +201,7 @@ export default function AdminCompanies() {
   const f = (field: keyof typeof form, value: string) => setForm(p => ({ ...p, [field]: value }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Companies</h1>
@@ -249,6 +319,40 @@ export default function AdminCompanies() {
                       <Label>Additional Requirements</Label>
                       <Textarea value={form.requirements} onChange={(e) => f("requirements", e.target.value)} placeholder="One requirement per line" rows={3} />
                     </div>
+                    <div className="space-y-2">
+                      <Label>Job Description PDF (Preview &amp; Download)</Label>
+                      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3 bg-muted/20">
+                        <label className="cursor-pointer inline-flex items-center gap-2 rounded-md bg-primary/10 border border-primary/30 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/20">
+                          {uploadingJd ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                          {form.jdPdfName ? "Replace PDF" : "Upload JD PDF"}
+                          <input
+                            type="file"
+                            accept="application/pdf,.pdf"
+                            className="sr-only"
+                            disabled={uploadingJd}
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleAdminJdUpload(file);
+                            }}
+                          />
+                        </label>
+                        {form.jdPdfName ? (
+                          <div className="flex items-center gap-2 text-xs">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                            <span className="truncate max-w-[200px] font-medium">{form.jdPdfName}</span>
+                            <button
+                              type="button"
+                              onClick={() => setForm((p) => ({ ...p, jdPdfUrl: "", jdPdfName: "" }))}
+                              className="text-destructive hover:underline"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Optional PDF (max 5 MB)</span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -266,26 +370,28 @@ export default function AdminCompanies() {
       </div>
 
       <Card>
-        <CardContent className="p-0">
+        <CardContent className="p-0 overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Package</TableHead>
+                <TableHead>Rounds</TableHead>
                 <TableHead>Min CGPA</TableHead>
                 <TableHead>Skills</TableHead>
-                <TableHead className="w-24">Actions</TableHead>
+                <TableHead className="w-44">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filtered.map((c) => {
                 const criteria = (c.eligibility_criteria as Record<string, number>) ?? {};
                 const skills = (c.skills_priority as string[]) ?? [];
+                const rounds = getCompanyRounds(c, roundsByCompany[c.id]);
                 return (
                   <TableRow key={c.id}>
                     <TableCell>
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-[200px]">
                         <CompanyLogo name={c.name} logoUrl={(c.contact_info as any)?.logo_url || (c as any).logo_url} size="md" />
                         <div>
                           <p className="font-semibold text-foreground">{c.name}</p>
@@ -293,21 +399,38 @@ export default function AdminCompanies() {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="text-sm">{(c as any).job_role || "—"}</TableCell>
-                    <TableCell className="text-sm">{(c as any).salary_package || "—"}</TableCell>
+                    <TableCell className="text-sm min-w-[160px]">{(c as any).job_role || "—"}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{(c as any).salary_package || "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Badge variant="outline" className="text-xs font-semibold gap-1 border-primary/30 text-primary whitespace-nowrap">
+                        <Layers className="h-3 w-3" />
+                        {rounds.length} {rounds.length === 1 ? "Round" : "Rounds"}
+                      </Badge>
+                    </TableCell>
                     <TableCell>{criteria.min_cgpa ?? "—"}</TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1 min-w-[140px]">
                         {skills.length > 0 ? skills.slice(0, 3).map((s, i) => (
-                          <Badge key={i} variant="secondary" className="text-xs">{s}</Badge>
+                          <Badge key={i} variant="secondary" className="text-xs whitespace-nowrap">{s}</Badge>
                         )) : "—"}
-                        {skills.length > 3 && <Badge variant="outline" className="text-xs">+{skills.length - 3}</Badge>}
+                        {skills.length > 3 && <Badge variant="outline" className="text-xs whitespace-nowrap">+{skills.length - 3}</Badge>}
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="flex gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => handleEdit(c)}><Pencil className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" onClick={() => {
+                      <div className="flex items-center gap-1 whitespace-nowrap">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-xs gap-1 px-2.5 whitespace-nowrap"
+                          onClick={() => {
+                            setDetailsCompany(c);
+                            setDetailsOpen(true);
+                          }}
+                        >
+                          <Eye className="h-3.5 w-3.5" /> More Details
+                        </Button>
+                        <Button variant="ghost" size="icon" onClick={() => handleEdit(c)} title="Edit company"><Pencil className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" title="Delete company" onClick={() => {
                           setDeleteTarget({
                             title: `Company "${c.name}"`,
                             itemType: "company",
@@ -328,13 +451,21 @@ export default function AdminCompanies() {
               })}
               {filtered.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No companies found</TableCell>
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">No companies found</TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
         </CardContent>
       </Card>
+
+      <CompanyDetailsDialog
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+        company={detailsCompany}
+        viewerRole="admin"
+        dbRounds={detailsCompany ? roundsByCompany[detailsCompany.id] : null}
+      />
 
       <AdminDeleteWith2FADialog
         target={deleteTarget}

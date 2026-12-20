@@ -66,6 +66,8 @@ export default function CompanyOnboarding() {
   // Job & LPA package
   const [jobRole, setJobRole] = useState("Software Development Engineer (SDE)");
   const [jobLocation, setJobLocation] = useState("Bangalore / Hybrid");
+  const [jobType, setJobType] = useState("Full-time");
+  const [bondDetails, setBondDetails] = useState("");
   const [fixedLpa, setFixedLpa] = useState("12");
   const [variableLpa, setVariableLpa] = useState("2");
   const [totalLpa, setTotalLpa] = useState("14");
@@ -119,8 +121,11 @@ export default function CompanyOnboarding() {
     }
   ]);
 
-  // Document upload & AI state
+  // Document upload, JD PDF attachment & AI state
   const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [jdPdfUrl, setJdPdfUrl] = useState<string>("");
+  const [jdPdfName, setJdPdfName] = useState<string>("");
+  const [isUploadingJdPdf, setIsUploadingJdPdf] = useState(false);
   const [isExtractingAI, setIsExtractingAI] = useState(false);
   const [missingFieldsNotice, setMissingFieldsNotice] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
@@ -161,6 +166,8 @@ export default function CompanyOnboarding() {
           else if (user.email) setHrEmail(user.email);
           if (comp.job_role) setJobRole(comp.job_role);
           if (comp.job_location) setJobLocation(comp.job_location);
+          if (comp.job_type) setJobType(comp.job_type);
+          if (comp.bond_details) setBondDetails(comp.bond_details);
           if (comp.max_backlogs !== null && comp.max_backlogs !== undefined) setMaxBacklogs(String(comp.max_backlogs));
           if (comp.allowed_branches && comp.allowed_branches.length > 0) {
             setAllowedBranches(comp.allowed_branches);
@@ -175,6 +182,9 @@ export default function CompanyOnboarding() {
           if (contact.hr_phone) setHrPhone(contact.hr_phone);
           if (contact.fixed_lpa) setFixedLpa(String(contact.fixed_lpa));
           if (contact.variable_lpa) setVariableLpa(String(contact.variable_lpa));
+          if (contact.jd_pdf_url || comp.jd_pdf_url) setJdPdfUrl(comp.jd_pdf_url || contact.jd_pdf_url);
+          if (contact.jd_pdf_name || comp.jd_pdf_name) setJdPdfName(comp.jd_pdf_name || contact.jd_pdf_name);
+          if (contact.job_type && !comp.job_type) setJobType(contact.job_type);
           if (contact.rounds_detail && Array.isArray(contact.rounds_detail)) {
             setRounds(contact.rounds_detail);
           }
@@ -229,12 +239,67 @@ export default function CompanyOnboarding() {
     }
   }, [fixedLpa, variableLpa]);
 
+  // Upload & persist JD PDF so students/admins can preview & download it
+  const handleJdPdfAttach = async (file: File) => {
+    if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      toast.error("Please select a valid PDF file for the Job Description.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("JD PDF must be 5 MB or smaller.");
+      return;
+    }
+
+    setIsUploadingJdPdf(true);
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = `${user?.id || "public"}/${Date.now()}-${safeName}`;
+      const { data: uploadData, error: uploadErr } = await supabase.storage
+        .from("jd-documents")
+        .upload(storagePath, file, { upsert: true, contentType: "application/pdf" });
+
+      if (!uploadErr && uploadData) {
+        const { data: pub } = supabase.storage.from("jd-documents").getPublicUrl(storagePath);
+        if (pub?.publicUrl) {
+          setJdPdfUrl(pub.publicUrl);
+          setJdPdfName(file.name);
+          toast.success(`JD PDF attached: ${file.name}`);
+          return;
+        }
+      }
+
+      // Fallback when storage bucket migration hasn't been executed yet (<= 2 MB inline PDF)
+      if (file.size <= 2 * 1024 * 1024) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("Could not read PDF file"));
+          reader.readAsDataURL(file);
+        });
+        setJdPdfUrl(dataUrl);
+        setJdPdfName(file.name);
+        toast.success(`JD PDF attached (inline): ${file.name}`);
+      } else {
+        toast.error("Storage bucket 'jd-documents' is not yet configured. Please upload a PDF under 2 MB or run the latest SQL migration.");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to attach JD PDF");
+    } finally {
+      setIsUploadingJdPdf(false);
+    }
+  };
+
   // Handle document file selection & AI extraction
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setDocumentFile(file);
+    // Automatically store PDFs so students can preview & download them
+    if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+      handleJdPdfAttach(file);
+    }
     setIsExtractingAI(true);
     setMissingFieldsNotice([]);
 
@@ -483,6 +548,9 @@ Extract the data and return ONLY a valid JSON object without markdown code block
         website: website.trim(),
         fixed_lpa: fixedLpa.trim(),
         variable_lpa: variableLpa.trim(),
+        job_type: jobType,
+        jd_pdf_url: jdPdfUrl || null,
+        jd_pdf_name: jdPdfName || null,
         rounds_detail: rounds,
         onboarding_completed: true,
       };
@@ -499,6 +567,8 @@ Extract the data and return ONLY a valid JSON object without markdown code block
         hr_phone: hrPhone.trim() || null,
         job_role: jobRole.trim(),
         job_location: jobLocation.trim() || null,
+        job_type: jobType || "Full-time",
+        bond_details: bondDetails.trim() || null,
         salary_package: salaryPackageStr,
         max_backlogs: parseInt(maxBacklogs) || 0,
         allowed_branches: allowedBranches,
@@ -508,6 +578,11 @@ Extract the data and return ONLY a valid JSON object without markdown code block
         eligibility_criteria: eligibilityCriteriaObj,
         user_id: activeUserId,
       };
+
+      // Atomically claim recruiter role via SECURITY DEFINER RPC before saving (if deployed)
+      try {
+        await (supabase.rpc as any)("claim_invited_role");
+      } catch (_) {}
 
       let savedCompanyId = companyId;
 
@@ -546,7 +621,7 @@ Extract the data and return ONLY a valid JSON object without markdown code block
       if (savedCompanyId) {
         const { data: updatedRows, error: updateErr } = await supabase
           .from("companies")
-          .update(companyPayload)
+          .update(companyPayload as any)
           .eq("id", savedCompanyId)
           .select("id");
 
@@ -560,14 +635,14 @@ Extract the data and return ONLY a valid JSON object without markdown code block
       if (!updatedSuccessfully) {
         const { data: newComp, error: insertErr } = await supabase
           .from("companies")
-          .insert(companyPayload)
+          .insert(companyPayload as any)
           .select("id")
           .single();
 
         if (insertErr) {
           if (insertErr.code === "42501" || (insertErr as any).status === 403) {
             throw new Error(
-              "Permission denied (403) saving company profile. Please ensure the latest SQL security migration (20261112000000_fix_recruiter_onboarding_rls.sql) has been executed in Supabase SQL Editor."
+              "Permission denied (403) saving company profile. Please run the SQL migration 'supabase/migrations/20261220000000_complete_invite_role_rls_and_jd_pdf.sql' in Supabase Dashboard -> SQL Editor."
             );
           }
           throw insertErr;
@@ -951,6 +1026,73 @@ Extract the data and return ONLY a valid JSON object without markdown code block
                   onChange={(e) => setJobLocation(e.target.value)}
                   className="h-11 rounded-xl"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="job-type" className="text-xs font-semibold text-foreground">
+                  Job Type
+                </Label>
+                <Select value={jobType} onValueChange={setJobType}>
+                  <SelectTrigger id="job-type" className="h-11 rounded-xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Full-time">Full-time</SelectItem>
+                    <SelectItem value="Internship">Internship</SelectItem>
+                    <SelectItem value="Internship + FTE">Internship + FTE</SelectItem>
+                    <SelectItem value="Contract">Contract</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="bond-details" className="text-xs font-semibold text-foreground">
+                  Service Agreement / Bond (Optional)
+                </Label>
+                <Input
+                  id="bond-details"
+                  placeholder="e.g. None, or 1 year agreement"
+                  value={bondDetails}
+                  onChange={(e) => setBondDetails(e.target.value)}
+                  className="h-11 rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label className="text-xs font-semibold text-foreground">
+                  Official Job Description PDF (Preview &amp; Download for Students)
+                </Label>
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-border/80 bg-muted/20 p-3">
+                  <label className="cursor-pointer inline-flex items-center gap-2 rounded-lg bg-primary/10 border border-primary/30 px-3.5 py-2 text-xs font-semibold text-primary hover:bg-primary/20 transition-colors">
+                    {isUploadingJdPdf ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                    {jdPdfName ? "Replace JD PDF" : "Upload JD PDF"}
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      className="sr-only"
+                      disabled={isUploadingJdPdf}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleJdPdfAttach(f);
+                      }}
+                    />
+                  </label>
+                  {jdPdfName ? (
+                    <div className="flex items-center gap-2 text-xs text-foreground">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                      <span className="font-medium truncate max-w-[260px]">{jdPdfName}</span>
+                      <button
+                        type="button"
+                        onClick={() => { setJdPdfUrl(""); setJdPdfName(""); }}
+                        className="text-xs text-destructive hover:underline ml-1"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Attach a PDF (up to 5 MB) so students can preview and download it in Role Details.</span>
+                  )}
+                </div>
               </div>
             </div>
 

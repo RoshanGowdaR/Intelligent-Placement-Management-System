@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "@/hooks/useAuth";
+import { useAuth, resolveUserRole } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchCompanyForUser } from "@/lib/companyLookup";
 import { Button } from "@/components/ui/button";
@@ -50,7 +50,7 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isAppleLoading, setIsAppleLoading] = useState(false);
-  const { signIn, user, role, loading } = useAuth();
+  const { signIn, refreshRole, user, role, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -101,24 +101,14 @@ export default function Login() {
   const navigateByRole = async () => {
     const { data: userData } = await supabase.auth.getUser();
     if (!userData.user) { toast.error("Session not established."); return; }
-    
-    const { data: rolesData } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userData.user.id);
-      
-    const roles = (rolesData ?? []).map((r) => r.role);
-    const hasAdminInvite = Boolean(
-      localStorage.getItem("pending_admin_invite") ||
-      localStorage.getItem(`verified_role_${userData.user.id}`) === "admin" ||
-      localStorage.getItem("user_role") === "admin"
-    );
-    const isAdmin = roles.includes("admin") || userData.user.email === "gowdaroshan49@gmail.com" || hasAdminInvite;
-    const isCompany = roles.includes("company") || localStorage.getItem("pending_company_role") === "company";
 
-    if (isAdmin) {
+    // Always resolve authoritatively via RPC + company_invites + highest user_roles priority
+    const resolvedRole = (await refreshRole(userData.user.id, userData.user.email)) ||
+      (await resolveUserRole(userData.user.id, userData.user.email));
+
+    if (resolvedRole === "admin") {
       navigate("/admin", { replace: true });
-    } else if (isCompany) {
+    } else if (resolvedRole === "company") {
       // Check if recruiter has completed onboarding
       const comp = await fetchCompanyForUser(
         userData.user.id,
@@ -193,7 +183,13 @@ export default function Login() {
     if (provider === "google") setIsGoogleLoading(true);
     if (provider === "apple") setIsAppleLoading(true);
     try {
-      // Preserve pending company invite token across OAuth redirect
+      // Preserve pending company OR admin invite tokens across OAuth redirect
+      if (adminInviteToken) {
+        localStorage.setItem("pending_admin_invite", adminInviteToken);
+      }
+      if (inviteEmail && adminInviteToken) {
+        localStorage.setItem("pending_admin_email", inviteEmail.toLowerCase());
+      }
       if (companyInviteToken) {
         localStorage.setItem("pending_company_invite", companyInviteToken);
       }
@@ -201,7 +197,7 @@ export default function Login() {
         localStorage.setItem("pending_company_role", "company");
       }
 
-      const redirectTo = `${window.location.origin}/login`;
+      const redirectTo = `${window.location.origin}/login${location.search || ""}`;
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: { redirectTo, skipBrowserRedirect: true },

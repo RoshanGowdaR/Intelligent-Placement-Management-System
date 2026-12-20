@@ -231,7 +231,7 @@ function MFASection() {
                 <code className="block rounded bg-muted px-3 py-2 text-sm font-mono select-all break-all">{secret}</code>
               </div>
               <div className="flex gap-2">
-                <Input placeholder="Enter 6-digit code" value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/D/g, "").slice(0, 6))} maxLength={6} className="max-w-[200px]" />
+                <Input placeholder="Enter 6-digit code" value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, "").slice(0, 6))} maxLength={6} className="max-w-[200px]" />
                 <Button onClick={verifyEnroll} disabled={verifyCode.length !== 6}>Verify &amp; Enable</Button>
                 <Button variant="ghost" onClick={() => { setEnrolling(false); setQrCode(null); }}>Cancel</Button>
               </div>
@@ -577,6 +577,7 @@ function AdminInviteSection({ onRequestRevoke }: { onRequestRevoke: (target: Rev
         .eq("id", inv.id);
 
       const cleanEmail = (inv.email || "").toLowerCase();
+      let linkedExistingAccount = false;
       if (cleanEmail) {
         try {
           const { data: profList } = await supabase
@@ -586,18 +587,20 @@ function AdminInviteSection({ onRequestRevoke }: { onRequestRevoke: (target: Rev
             .limit(1);
           const existingProfileId = profList?.[0]?.id;
           if (existingProfileId) {
-            await supabase.from("user_roles").upsert(
+            const { error: upsertErr } = await supabase.from("user_roles").upsert(
               { user_id: existingProfileId, role: "admin" as any, email: cleanEmail },
               { onConflict: "user_id,role" }
             );
+            if (!upsertErr) linkedExistingAccount = true;
           }
         } catch (_) {}
       }
-      try {
-        localStorage.setItem(`verified_role_${cleanEmail}`, "admin");
-      } catch (_) {}
 
-      toast.success(`Admin privileges activated for ${inv.email}! They can now log in directly to /admin.`);
+      toast.success(
+        linkedExistingAccount
+          ? `Admin privileges activated for ${inv.email}! They can now log in directly to /admin.`
+          : `Invite activated for ${inv.email}. As soon as they sign up or log in with this email, they will get Admin access.`
+      );
       fetchInvites();
     } catch (err: any) {
       toast.error(err?.message || "Failed to manually activate admin");
@@ -831,13 +834,14 @@ function RecruiterInviteSection({ onRequestRevoke }: { onRequestRevoke: (target:
         }
 
         const safeCompany = cleanCompany.replace(/,/g, "");
-        const { data: existingComps } = await supabase
+        const { data: existingComps, error: compLookupErr } = await supabase
           .from("companies")
           .select("id, user_id")
           .or(`email.ilike.${cleanEmail},name.ilike.${safeCompany}`)
+          .order("created_at", { ascending: false })
           .limit(1);
 
-        if (existingComps && existingComps.length > 0) {
+        if (!compLookupErr && existingComps && existingComps.length > 0) {
           await supabase
             .from("companies")
             .update({
@@ -845,12 +849,6 @@ function RecruiterInviteSection({ onRequestRevoke }: { onRequestRevoke: (target:
               ...(existingProfileId ? { user_id: existingProfileId } : {}),
             })
             .eq("id", existingComps[0].id);
-        } else {
-          await supabase.from("companies").insert({
-            name: cleanCompany,
-            email: cleanEmail,
-            ...(existingProfileId ? { user_id: existingProfileId } : {}),
-          });
         }
       } catch (_) {}
 

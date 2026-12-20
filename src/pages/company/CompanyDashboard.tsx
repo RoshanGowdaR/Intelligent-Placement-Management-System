@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
   Building2, Users, ClipboardList, TrendingUp, Plus, Calendar,
-  CheckCircle2, Clock, ChevronRight, FileText, Sparkles, UserCheck
+  CheckCircle2, Clock, ChevronRight, FileText, Sparkles, UserCheck, Layers, Eye, MapPin
 } from "lucide-react";
 import CompanyLogo from "@/components/CompanyLogo";
+import { CompanyDetailsDialog } from "@/components/company/CompanyDetailsDialog";
+import { getCompanyRounds, formatRoundTypeLabel } from "@/lib/companyDetails";
 import { motion } from "framer-motion";
 import { isPast } from "date-fns";
 
@@ -24,6 +26,8 @@ export default function CompanyDashboard() {
     passRate: 0,
   });
   const [companyTests, setCompanyTests] = useState<any[]>([]);
+  const [driveRounds, setDriveRounds] = useState<any[]>([]);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [recentCandidates, setRecentCandidates] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -75,7 +79,7 @@ export default function CompanyDashboard() {
       };
       setCompany(currentCompany);
 
-      // 2. Fetch tests created by this company or linked company_id
+      // 2. Fetch tests & drive_rounds linked to this company
       let testQuery = supabase.from("tests").select("*");
       if (currentCompany.id) {
         testQuery = testQuery.or(`created_by.eq.${user.id},company_id.eq.${currentCompany.id}`);
@@ -85,6 +89,17 @@ export default function CompanyDashboard() {
       const { data: tests } = await testQuery;
       const testsList = tests ?? [];
       setCompanyTests(testsList);
+
+      if (currentCompany.id) {
+        const { data: roundRows } = await supabase
+          .from("drive_rounds")
+          .select("*")
+          .eq("company_id", currentCompany.id)
+          .order("round_number", { ascending: true });
+        setDriveRounds(roundRows ?? []);
+      } else {
+        setDriveRounds([]);
+      }
 
       const testIds = testsList.map((t) => t.id);
 
@@ -190,6 +205,16 @@ export default function CompanyDashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 px-4 rounded-xl border-primary/40 text-primary hover:bg-primary/10 gap-2 font-semibold"
+            onClick={() => setDetailsOpen(true)}
+            disabled={!company}
+          >
+            <Eye className="h-4 w-4" /> More Details
+          </Button>
+
           <Button asChild className="h-11 px-5 rounded-xl bg-primary text-white font-bold shadow-md gap-2">
             <Link to="/company/tests">
               <Plus className="h-4 w-4" /> Create Assessment
@@ -238,6 +263,57 @@ export default function CompanyDashboard() {
           </motion.div>
         ))}
       </div>
+
+      {/* Drive Rounds Overview Card */}
+      {company && (() => {
+        const rounds = getCompanyRounds(company, driveRounds);
+        return (
+          <div className="rounded-3xl bg-card border border-border/70 p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-foreground flex items-center gap-2">
+                  <Layers className="h-5 w-5 text-primary" /> Selection Rounds &amp; Pipeline
+                  <Badge variant="outline" className="text-xs font-bold border-primary/30 text-primary ml-1">
+                    {rounds.length} {rounds.length === 1 ? "Round" : "Rounds"}
+                  </Badge>
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Rounds visible to students and admins in your company drive details.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" className="rounded-xl text-xs gap-1.5" onClick={() => setDetailsOpen(true)}>
+                  <Eye className="h-3.5 w-3.5" /> More Details
+                </Button>
+                <Button asChild size="sm" variant="ghost" className="rounded-xl text-xs text-primary">
+                  <Link to="/company/rounds">Manage Rounds <ChevronRight className="h-3.5 w-3.5 ml-1" /></Link>
+                </Button>
+              </div>
+            </div>
+
+            {rounds.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No selection rounds configured yet. Update your drive profile or add rounds in Manage Rounds.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {rounds.map((r) => (
+                  <div key={r.id} className="rounded-2xl border border-border/70 bg-muted/20 p-4 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-primary">Round {r.roundNumber}</span>
+                      <Badge variant="secondary" className="text-[10px] whitespace-nowrap">{formatRoundTypeLabel(r.type)}</Badge>
+                    </div>
+                    <p className="text-sm font-semibold text-foreground line-clamp-2">{r.name}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-1">
+                      {r.durationMinutes ? <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {r.durationMinutes} min</span> : null}
+                      {r.platform ? <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3" /> {r.platform}</span> : null}
+                      {r.passingCutoff != null ? <span className="font-semibold text-emerald-600 dark:text-emerald-400">Cutoff: {r.passingCutoff}%</span> : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Main Grid: My Tests & Deadlines + Candidate Submissions */}
       <div className="grid gap-6 lg:grid-cols-7">
@@ -365,6 +441,14 @@ export default function CompanyDashboard() {
         </div>
 
       </div>
+
+      <CompanyDetailsDialog
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+        company={company}
+        viewerRole="company"
+        dbRounds={driveRounds}
+      />
 
     </div>
   );

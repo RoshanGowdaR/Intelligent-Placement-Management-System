@@ -5,9 +5,9 @@
 
 ### Executive Evidence Summary
 - **Test Framework**: Vitest 3.2.4 with jsdom environment
-- **Total Test Suites**: 16 / 16 Passed (100%)
-- **Total Automated Tests**: 78 / 78 Passed (100%)
-- **Static Type Check**: `npx tsc -p tsconfig.app.json --noEmit` reports 106 lines of pre-existing type diagnostics (note: root `npm run typecheck` runs `tsc --noEmit` against project references with `"files": []`, so it checks 0 source files). Modified admin/company/landing/login modules pass with 0 `TS2304` errors.
+- **Total Test Suites**: 17 / 17 Passed (100%)
+- **Total Automated Tests**: 84 / 84 Passed (100%)
+- **Static Type Check**: `npx tsc -p tsconfig.app.json --noEmit` filtered on edited files reports only 2 pre-existing diagnostics (`AdminSettings.tsx(116)` and `CompanyDriveRounds.tsx(342)`) and 0 `TS2304` errors (note: root `npm run typecheck` runs `tsc --noEmit` against project references with `"files": []`, checking 0 source files).
 - **Production Build**: Vite 5.4.19 - Built successfully (Exit code: 0)
 
 ---
@@ -37,12 +37,13 @@ Below is the terminal execution log from running the full automated test suite o
  ✓ src/test/example.test.ts (1 test) 3ms
  ✓ src/test/RoundGating.test.ts (4 tests) 4ms
  ✓ src/test/RoundStateMachine.test.ts (4 tests) 5ms
- ✓ src/test/Navigation.test.tsx (3 tests) 5055ms
-   ✓ Navigation & Routing > should render the landing page at root route  5052ms
+ ✓ src/test/CompanyDetails.test.ts (6 tests) 14ms
+ ✓ src/test/Navigation.test.tsx (3 tests) 3122ms
+   ✓ Navigation & Routing > should render the landing page at root route  3117ms
 
- Test Files  16 passed (16)
-      Tests  78 passed (78)
-   Duration  17.84s (transform 1.31s, setup 13.53s, collect 8.90s, tests 5.31s, environment 70.98s, prepare 9.50s)
+ Test Files  17 passed (17)
+      Tests  84 passed (84)
+   Duration  15.55s (transform 1.04s, setup 14.94s, collect 7.55s, tests 3.54s, environment 77.96s, prepare 9.65s)
 ```
 
 ---
@@ -56,6 +57,7 @@ Below is the terminal execution log from running the full automated test suite o
 | [`src/test/EligibilityChecker.test.ts`](../src/test/EligibilityChecker.test.ts) | 5 | Minimum CGPA cutoffs, maximum backlog gates, approved branch filtering. | **PASS** |
 | [`src/test/PassingLogic.test.ts`](../src/test/PassingLogic.test.ts) | 4 | `cutoff_score`, `top_n`, `top_percent`, and manual recruitment logic. | **PASS** |
 | [`src/test/ProctorEval.test.ts`](../src/test/ProctorEval.test.ts) | 7 | Proctor scoring penalties plus `findProhibitedGadget` / `isPlausibleDeviceBox` confidence floors, aspect ratio filtering, and size rejection rules. | **PASS** |
+| [`src/test/CompanyDetails.test.ts`](../src/test/CompanyDetails.test.ts) | 6 | Branch alias normalization, merging `drive_rounds` with `contact_info.rounds_detail`, `selection_process` parsing, eligibility criteria evaluation, and JD PDF metadata extraction. | **PASS** |
 | [`src/test/ReportVisualizations.test.ts`](../src/test/ReportVisualizations.test.ts) | 4 | Report aggregation metrics, score bands, branch performance, and `buildFallbackCustomChart` / `parseOrFallbackAIChartSpec`. | **PASS** |
 | [`src/test/ProtectedRoute.test.tsx`](../src/test/ProtectedRoute.test.tsx) | 4 | Unauthenticated login redirects, role access gates (`student`, `admin`, `company`), loading spinner states. | **PASS** |
 | [`src/test/ResultPublish.test.ts`](../src/test/ResultPublish.test.ts) | 2 | Result publication state updates, participant qualification tagging. | **PASS** |
@@ -93,13 +95,13 @@ Command: `npm run test:backend`
 
 ### Production Vite Build (`npm run build`)
 - Command: `vite build`
-- Modules Transformed: **5,215 modules**
+- Modules Transformed: **5,217 modules**
 - Output:
   ```
   dist/index.html                     1.52 kB │ gzip:     0.56 kB
-  dist/assets/index-BL__Hs8w.css    128.24 kB │ gzip:    20.07 kB
-  dist/assets/index-DZiXsLkY.js   4,645.34 kB │ gzip: 1,071.32 kB
-  ✓ built in 31.43s
+  dist/assets/index-ZLykEFv9.css    130.03 kB │ gzip:    20.31 kB
+  dist/assets/index-CLYI-yqr.js   4,675.65 kB │ gzip: 1,078.83 kB
+  ✓ built in 34.77s
   ```
 - Result: **Build Succeeded (Exit Code: 0)**
 

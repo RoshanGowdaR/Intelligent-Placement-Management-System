@@ -21,6 +21,7 @@ describe("ProtectedRoute", () => {
       signUp: vi.fn(),
       signIn: vi.fn(),
       signOut: vi.fn(),
+      refreshRole: vi.fn(),
     });
 
     render(
@@ -41,6 +42,7 @@ describe("ProtectedRoute", () => {
       signUp: vi.fn(),
       signIn: vi.fn(),
       signOut: vi.fn(),
+      refreshRole: vi.fn(),
     });
 
     render(
@@ -61,6 +63,7 @@ describe("ProtectedRoute", () => {
       signUp: vi.fn(),
       signIn: vi.fn(),
       signOut: vi.fn(),
+      refreshRole: vi.fn(),
     });
 
     render(
@@ -81,6 +84,7 @@ describe("ProtectedRoute", () => {
       signUp: vi.fn(),
       signIn: vi.fn(),
       signOut: vi.fn(),
+      refreshRole: vi.fn(),
     });
 
     render(
