@@ -10,7 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { Clock, AlertTriangle, CheckCircle2, XCircle, ArrowRight, ArrowLeft, Loader2, Sparkles, Eye, ShieldAlert, Camera, RefreshCw, Calendar, GitBranch } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { getCompanyRounds } from "@/lib/companyDetails";
+import { Clock, AlertTriangle, CheckCircle2, XCircle, ArrowRight, ArrowLeft, Loader2, Sparkles, Eye, ShieldAlert, Camera, RefreshCw, Calendar, GitBranch, Trophy, Check } from "lucide-react";
 import { isPast, differenceInSeconds, format } from "date-fns";
 import type { Tables } from "@/integrations/supabase/types";
 import WebcamProctor, { type ProctorEvent, type ProctorConfig } from "@/components/WebcamProctor";
@@ -460,15 +462,23 @@ export default function StudentTests() {
 
   const [schedules, setSchedules] = useState<Record<string, string>>({});
   const [companies, setCompanies] = useState<any[]>([]);
+  const [latestAttempts, setLatestAttempts] = useState<Record<string, any>>({});
+  const [roundsByCompany, setRoundsByCompany] = useState<Record<string, any[]>>({});
+  const [participantStatuses, setParticipantStatuses] = useState<Record<string, string>>({});
+  const [shortlistNotifs, setShortlistNotifs] = useState<any[]>([]);
+  const [assessmentTab, setAssessmentTab] = useState<"not_attended" | "attended">("not_attended");
 
   const fetchData = useCallback(async () => {
     if (!user) return;
-    const [testsRes, attemptsRes, profileRes, schedulesRes, companiesRes] = await Promise.all([
+    const [testsRes, attemptsRes, profileRes, schedulesRes, companiesRes, dbRoundsRes, partRes, notifRes] = await Promise.all([
       supabase.from("tests").select("*").order("scheduled_date", { ascending: true }),
-      supabase.from("test_attempts").select("test_id, attempt_number").eq("student_id", user.id),
+      supabase.from("test_attempts").select("test_id, attempt_number, total_score, passed, completed_at").eq("student_id", user.id).order("completed_at", { ascending: false }),
       supabase.from("profiles").select("profile_completion_percentage").eq("id", user.id).single(),
       supabase.from("schedules").select("test_id, status").eq("student_id", user.id),
-      supabase.from("companies").select("id, name, contact_info").order("name"),
+      supabase.from("companies").select("*").order("name"),
+      supabase.from("drive_rounds").select("*").order("round_number", { ascending: true }),
+      supabase.from("round_participants").select("drive_round_id, status, score").eq("student_id", user.id),
+      supabase.from("notifications").select("title, message, created_at, type").eq("user_id", user.id).ilike("title", "%Shortlisted%"),
     ]);
 
     const liveTests = (testsRes.data ?? []) as any[];
@@ -477,11 +487,29 @@ export default function StudentTests() {
     setCompanies(companiesRes.data ?? []);
     setProfileCompletion(profileRes.data?.profile_completion_percentage ?? 0);
 
+    const rMap: Record<string, any[]> = {};
+    (dbRoundsRes.data ?? []).forEach((r: any) => {
+      if (!r.company_id) return;
+      if (!rMap[r.company_id]) rMap[r.company_id] = [];
+      rMap[r.company_id].push(r);
+    });
+    setRoundsByCompany(rMap);
+
+    const pMap: Record<string, string> = {};
+    (partRes.data ?? []).forEach((p: any) => {
+      pMap[p.drive_round_id] = p.status;
+    });
+    setParticipantStatuses(pMap);
+    setShortlistNotifs(notifRes.data ?? []);
+
     const counts: Record<string, number> = {};
-    (attemptsRes.data ?? []).forEach((a) => {
-      counts[a.test_id] = Math.max(counts[a.test_id] ?? 0, a.attempt_number);
+    const latest: Record<string, any> = {};
+    (attemptsRes.data ?? []).forEach((a: any) => {
+      counts[a.test_id] = Math.max(counts[a.test_id] ?? 0, a.attempt_number || 1);
+      if (!latest[a.test_id]) latest[a.test_id] = a;
     });
     setAttemptCounts(counts);
+    setLatestAttempts(latest);
 
     const schedMap: Record<string, string> = {};
     (schedulesRes.data ?? []).forEach((s) => {
@@ -1302,23 +1330,12 @@ ${JSON.stringify(wrongQs.map((q) => ({
   const eligible = profileCompletion >= 40 || Boolean(user);
   const now = new Date();
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">My Tests</h1>
-        <p className="text-muted-foreground">View, register and take scheduled tests</p>
-      </div>
-      {!eligible && (
-        <Card className="border-warning/50 bg-warning/5">
-          <CardContent className="flex items-center gap-3 py-4">
-            <AlertTriangle className="h-5 w-5 text-warning" />
-            <p className="text-sm">Complete at least 80% of your profile to access tests. Currently at {profileCompletion}%.</p>
-          </CardContent>
-        </Card>
-      )}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {tests.map((test) => {
+  const notAttendedTests = tests.filter((t) => (attemptCounts[t.id] ?? 0) === 0);
+  const attendedTests = tests.filter((t) => (attemptCounts[t.id] ?? 0) > 0);
+
+  const renderTestCard = (test: any, isAttendedView = false) => {
           const attempts = attemptCounts[test.id] ?? 0;
+          const latestAttempt = latestAttempts[test.id];
           const maxAttempts = 2;
           const exhausted = attempts >= maxAttempts;
           const isUpcoming = !isPast(new Date(test.scheduled_date));
@@ -1340,14 +1357,25 @@ ${JSON.stringify(wrongQs.map((q) => ({
             (cleanTitle.includes("amazon") ? { name: "AMAZON", id: "amazon" } : null) ||
             (cleanTitle.includes("microsoft") ? { name: "MICROSOFT", id: "microsoft" } : null);
 
-          const roundName = (test as any).round_name || (test.pass_criteria as any)?.round_name || "Round 1: Online Technical Assessment (OA)";
+          const roundNumber = Number((test as any).round_number || (test.pass_criteria as any)?.round_number) || 1;
+          const roundName = (test as any).round_name || (test.pass_criteria as any)?.round_name || `Round ${roundNumber}: Online Technical Assessment (OA)`;
           const totalPoints = ((test.question_bank as unknown as Question[]) ?? []).reduce((acc, q) => acc + (q.points || 1), 0);
+
+          const compDbRounds = matchedComp?.id ? (roundsByCompany[matchedComp.id] ?? []) : [];
+          const hiringRounds = matchedComp ? getCompanyRounds(matchedComp, compDbRounds) : [];
+          const currentDbRound = compDbRounds.find((r: any) => r.round_number === roundNumber);
+          const isShortlistedViaNotif = matchedComp?.name
+            ? shortlistNotifs.some((n) => (n.title || "").toLowerCase().includes(matchedComp.name.toLowerCase()))
+            : false;
+          const isQualifiedCurrent =
+            (currentDbRound && participantStatuses[currentDbRound.id] === "qualified") ||
+            isShortlistedViaNotif;
 
           return (
             <Card
               key={test.id}
               className={`h-full flex flex-col justify-between rounded-3xl border border-border/70 bg-card hover:border-primary/40 hover:shadow-xl transition-all duration-300 ${
-                isLockedOut ? "opacity-75 border-destructive/30" : ""
+                isLockedOut && !isAttendedView ? "opacity-75 border-destructive/30" : ""
               }`}
             >
               <CardHeader className="p-5 pb-3 space-y-3.5">
@@ -1371,9 +1399,23 @@ ${JSON.stringify(wrongQs.map((q) => ({
                     </div>
                   </div>
 
-                  {/* Status badge: Cleanly positioned on the top right */}
+                  {/* Status badge */}
                   <div className="shrink-0">
-                    {exhausted ? (
+                    {isAttendedView ? (
+                      isQualifiedCurrent ? (
+                        <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold gap-1 whitespace-nowrap">
+                          <CheckCircle2 className="h-3 w-3" /> Shortlisted
+                        </Badge>
+                      ) : latestAttempt?.passed ? (
+                        <Badge className="bg-primary/15 text-primary border border-primary/30 text-[11px] font-bold whitespace-nowrap">
+                          Cleared ({latestAttempt.total_score ?? 0}%)
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive" className="text-[11px] font-bold whitespace-nowrap">
+                          Not Cleared ({latestAttempt?.total_score ?? 0}%)
+                        </Badge>
+                      )
+                    ) : exhausted ? (
                       <Badge variant="secondary" className="text-xs font-semibold px-2.5 py-0.5">
                         Completed
                       </Badge>
@@ -1397,7 +1439,7 @@ ${JSON.stringify(wrongQs.map((q) => ({
                   </div>
                 </div>
 
-                {/* 2. Assessment Title: Full width, guaranteed 2-line height */}
+                {/* 2. Assessment Title */}
                 <div>
                   <h3
                     className="font-display text-base font-extrabold text-foreground leading-snug line-clamp-2 min-h-[2.6rem]"
@@ -1407,7 +1449,7 @@ ${JSON.stringify(wrongQs.map((q) => ({
                   </h3>
                 </div>
 
-                {/* 3. Round Information Badge: Dedicated clean row with proper breathing room */}
+                {/* 3. Round Information Badge */}
                 <div>
                   <Badge
                     variant="outline"
@@ -1420,7 +1462,7 @@ ${JSON.stringify(wrongQs.map((q) => ({
               </CardHeader>
 
               <CardContent className="p-5 pt-1 flex-1 flex flex-col justify-between space-y-4">
-                {/* 4. Uniform 5-Row Metadata Grid with Consistent Baseline */}
+                {/* Metadata Grid */}
                 <div className="grid grid-cols-2 gap-y-2 gap-x-3 text-xs border-t border-border/50 pt-3">
                   <span className="text-muted-foreground flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5 text-muted-foreground/70" />
@@ -1441,21 +1483,93 @@ ${JSON.stringify(wrongQs.map((q) => ({
                   <span className="text-muted-foreground">Attempts</span>
                   <span className="text-right font-medium text-foreground">{attempts} / {maxAttempts}</span>
 
-                  <span className={deadline ? (deadlinePast ? "text-destructive font-semibold" : "text-amber-500 font-semibold") : "text-muted-foreground"}>
-                    Reg. Deadline
-                  </span>
-                  <span className={`text-right ${deadline ? (deadlinePast ? "text-destructive font-semibold" : "text-amber-500 font-semibold") : "text-muted-foreground font-medium"}`}>
-                    {deadline ? format(deadline, "MMM d, h:mm a") : "Open / Rolling"}
-                  </span>
+                  {isAttendedView && latestAttempt ? (
+                    <>
+                      <span className="text-muted-foreground font-semibold">Latest Score</span>
+                      <span className={`text-right font-bold font-mono ${latestAttempt.passed ? "text-emerald-600 dark:text-emerald-400" : "text-rose-500"}`}>
+                        {latestAttempt.total_score ?? 0}%
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={deadline ? (deadlinePast ? "text-destructive font-semibold" : "text-amber-500 font-semibold") : "text-muted-foreground"}>
+                        Reg. Deadline
+                      </span>
+                      <span className={`text-right ${deadline ? (deadlinePast ? "text-destructive font-semibold" : "text-amber-500 font-semibold") : "text-muted-foreground font-medium"}`}>
+                        {deadline ? format(deadline, "MMM d, h:mm a") : "Open / Rolling"}
+                      </span>
+                    </>
+                  )}
                 </div>
 
-                {/* 5. Action Button: Always pinned to the bottom baseline */}
+                {/* Live Hiring Flow inside Attended subsection */}
+                {isAttendedView && hiringRounds.length > 0 && (
+                  <div className="rounded-2xl border border-border/70 bg-muted/20 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold text-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <GitBranch className="h-3.5 w-3.5 text-primary" /> Hiring Flow
+                      </span>
+                      <span className="text-muted-foreground font-medium">
+                        {hiringRounds.length} {hiringRounds.length === 1 ? "Round" : "Rounds"}
+                      </span>
+                    </div>
+                    <div className="relative pl-1 space-y-0">
+                      {hiringRounds.map((r, rIdx) => {
+                        const isCompletedRound = r.roundNumber < roundNumber || (r.roundNumber === roundNumber && (isQualifiedCurrent || latestAttempt?.passed));
+                        const isCurrentNext = isQualifiedCurrent && r.roundNumber === roundNumber + 1;
+                        const isFailedCurrent = r.roundNumber === roundNumber && !isQualifiedCurrent && !latestAttempt?.passed;
+                        return (
+                          <div key={r.id} className="relative flex items-start gap-2.5 pb-2.5 last:pb-0">
+                            {rIdx < hiringRounds.length - 1 && (
+                              <div className={`absolute left-[9px] top-5 bottom-0 w-0.5 ${isCompletedRound ? "bg-emerald-500/60" : "bg-border"}`} />
+                            )}
+                            <div className={`relative z-10 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold border ${
+                              isCompletedRound
+                                ? "bg-emerald-500 text-white border-emerald-500"
+                                : isCurrentNext
+                                ? "bg-primary text-white border-primary ring-2 ring-primary/30"
+                                : isFailedCurrent
+                                ? "bg-rose-500 text-white border-rose-500"
+                                : "bg-muted text-muted-foreground border-border"
+                            }`}>
+                              {isCompletedRound ? <Check className="h-3 w-3" /> : isFailedCurrent ? "×" : r.roundNumber}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className={`text-[11px] font-semibold leading-tight truncate ${
+                                isCurrentNext ? "text-primary font-bold" : isCompletedRound ? "text-emerald-600 dark:text-emerald-400" : isFailedCurrent ? "text-rose-500" : "text-muted-foreground"
+                              }`}>
+                                {r.name}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground truncate">
+                                {isCompletedRound && r.roundNumber === roundNumber && isQualifiedCurrent
+                                  ? "Shortlisted · Moved to Next Round"
+                                  : isCurrentNext
+                                  ? "Shortlisted · Upcoming Round"
+                                  : isFailedCurrent
+                                  ? "Did not clear cutoff"
+                                  : r.platform || "Venue: To be announced"}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      <div className="relative flex items-center gap-2.5 pt-2 border-t border-border/40">
+                        <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30">
+                          <Trophy className="h-3 w-3" />
+                        </div>
+                        <span className="text-[11px] font-semibold text-muted-foreground">Final Offer</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Button */}
                 <div className="mt-auto pt-2">
-                  {isLockedOut ? (
+                  {isLockedOut && !isAttendedView ? (
                     <div className="rounded-xl bg-destructive/10 border border-destructive/20 p-2.5 text-center text-xs text-destructive font-semibold">
                       Registration closed. Unregistered candidates cannot attend.
                     </div>
-                  ) : !isRegistered ? (
+                  ) : !isRegistered && !isAttendedView ? (
                     <Button
                       className="w-full h-11 rounded-xl bg-[#5b51d8] hover:bg-[#4d42cc] text-white font-bold shadow-md transition-all text-sm"
                       onClick={() => handleRegisterForTest(test)}
@@ -1465,12 +1579,13 @@ ${JSON.stringify(wrongQs.map((q) => ({
                   ) : (
                     <Button
                       className="w-full h-11 rounded-xl font-bold shadow-md text-sm transition-all"
-                      disabled={!eligible || exhausted || isUpcoming}
+                      disabled={!eligible || exhausted || (isUpcoming && !isAttendedView)}
+                      variant={isAttendedView ? "outline" : "default"}
                       onClick={() => handleStartClick(test)}
                     >
                       {exhausted
                         ? "Max Attempts Reached"
-                        : isUpcoming
+                        : isUpcoming && !isAttendedView
                         ? `Starts in ${Math.floor(secsUntil / 3600)}h ${Math.floor((secsUntil % 3600) / 60)}m`
                         : !eligible
                         ? "Profile Incomplete"
@@ -1483,13 +1598,61 @@ ${JSON.stringify(wrongQs.map((q) => ({
               </CardContent>
             </Card>
           );
-        })}
-        {tests.length === 0 && (
-          <Card className="sm:col-span-2 lg:col-span-3">
-            <CardContent className="py-8 text-center text-muted-foreground">No tests available yet. Check back later.</CardContent>
-          </Card>
-        )}
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-3xl font-bold tracking-tight">My Assessments</h1>
+        <p className="text-muted-foreground">View unattempted drives, attended tests, and live hiring workflow progress</p>
       </div>
+      {!eligible && (
+        <Card className="border-warning/50 bg-warning/5">
+          <CardContent className="flex items-center gap-3 py-4">
+            <AlertTriangle className="h-5 w-5 text-warning" />
+            <p className="text-sm">Complete at least 80% of your profile to access tests. Currently at {profileCompletion}%.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      <Tabs value={assessmentTab} onValueChange={(v) => setAssessmentTab(v as "not_attended" | "attended")} className="space-y-5">
+        <TabsList className="grid w-full max-w-md grid-cols-2 rounded-2xl p-1 h-11">
+          <TabsTrigger value="not_attended" className="rounded-xl text-xs font-bold gap-2">
+            Not Attended
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{notAttendedTests.length}</Badge>
+          </TabsTrigger>
+          <TabsTrigger value="attended" className="rounded-xl text-xs font-bold gap-2">
+            Attended &amp; Hiring Flow
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{attendedTests.length}</Badge>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="not_attended">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {notAttendedTests.map((t) => renderTestCard(t, false))}
+            {notAttendedTests.length === 0 && (
+              <Card className="sm:col-span-2 lg:col-span-3">
+                <CardContent className="py-8 text-center text-muted-foreground">
+                  No pending unattempted assessments right now. Check the Attended tab for your hiring flow!
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="attended">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {attendedTests.map((t) => renderTestCard(t, true))}
+            {attendedTests.length === 0 && (
+              <Card className="sm:col-span-2 lg:col-span-3">
+                <CardContent className="py-8 text-center text-muted-foreground">
+                  You haven&apos;t attended any assessments yet. Start one from the Not Attended tab!
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
 
       {/* Retake reason dialog */}
       <Dialog open={!!retakeDialogTest} onOpenChange={(v) => { if (!v) setRetakeDialogTest(null); }}>

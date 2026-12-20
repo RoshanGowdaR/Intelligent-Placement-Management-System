@@ -251,6 +251,10 @@ export async function resolveUserRole(userId: string, userEmail?: string): Promi
       if (invitesQuerySucceeded && !activeAdminInvite) {
         try {
           await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", "admin");
+          await supabase.from("user_roles").upsert(
+            { user_id: userId, role: "student" as AppRole, email: normalizedEmail },
+            { onConflict: "user_id,role" }
+          );
         } catch (_) {}
         localStorage.removeItem("user_role");
         localStorage.removeItem(`verified_role_${userId}`);
@@ -266,6 +270,10 @@ export async function resolveUserRole(userId: string, userEmail?: string): Promi
       if (invitesQuerySucceeded && !activeRecruiterInvite) {
         try {
           await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", "company");
+          await supabase.from("user_roles").upsert(
+            { user_id: userId, role: "student" as AppRole, email: normalizedEmail },
+            { onConflict: "user_id,role" }
+          );
           await supabase.from("companies").delete().or(`user_id.eq.${userId},email.ilike.${normalizedEmail}`);
         } catch (_) {}
         localStorage.removeItem("user_role");

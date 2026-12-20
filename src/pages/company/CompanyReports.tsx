@@ -5,16 +5,21 @@ import { useAuth } from "@/hooks/useAuth";
 import { GlassCard } from "@/components/3d/GlassCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Download, Printer, Loader2, ShieldAlert, AlertTriangle, Monitor, Smartphone, CheckCircle2 } from "lucide-react";
+import { Download, Printer, Loader2, ShieldAlert, AlertTriangle, Monitor, Smartphone, CheckCircle2, UserCheck } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { ReportVisualizationsSection } from "@/components/reports/ReportVisualizationsSection";
+import { getCompanyRounds, type CompanyRoundDetail } from "@/lib/companyDetails";
 
 export default function CompanyReports() {
   const { user } = useAuth();
   const [company, setCompany] = useState<any>(null);
+  const [companyRounds, setCompanyRounds] = useState<CompanyRoundDetail[]>([]);
+  const [dbRounds, setDbRounds] = useState<any[]>([]);
   const [reportData, setReportData] = useState<any[]>([]);
+  const [shortlistedIds, setShortlistedIds] = useState<Set<string>>(new Set());
+  const [shortlistingId, setShortlistingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedAuditRow, setSelectedAuditRow] = useState<any | null>(null);
 
@@ -27,27 +32,185 @@ export default function CompanyReports() {
     setLoading(true);
 
     try {
-      const comp = await fetchCompanyForUser(user.id, user.email, "id, name");
-
+      const comp = await fetchCompanyForUser(user.id, user.email, "*");
       setCompany(comp);
 
-      let attemptsQuery = supabase
-        .from("test_attempts")
-        .select("id, total_score, scores, passed, tab_switches, auto_submitted, proctor_events, completed_at, profiles(name, email, usn, branch, cgpa), tests(id, title, scheduled_date, pass_criteria, question_bank)")
-        .order("completed_at", { ascending: false });
-
+      let loadedDbRounds: any[] = [];
       if (comp?.id) {
-        attemptsQuery = attemptsQuery.or(`tests.created_by.eq.${user.id},tests.company_id.eq.${comp.id}`);
+        const { data: rData } = await supabase
+          .from("drive_rounds")
+          .select("*")
+          .eq("company_id", comp.id)
+          .order("round_number", { ascending: true });
+        loadedDbRounds = rData ?? [];
+        setDbRounds(loadedDbRounds);
+        setCompanyRounds(getCompanyRounds(comp, loadedDbRounds));
       }
 
-      const { data, error } = await attemptsQuery;
-      if (error) throw error;
-      setReportData(data ?? []);
+      // Fetch company's test IDs explicitly so PostgREST filtering never drops attempts
+      let testQuery = supabase.from("tests").select("id");
+      if (comp?.id) {
+        testQuery = testQuery.or(`created_by.eq.${user.id},company_id.eq.${comp.id}`);
+      } else {
+        testQuery = testQuery.eq("created_by", user.id);
+      }
+      const { data: compTests } = await testQuery;
+      const testIds = (compTests ?? []).map((t: any) => t.id);
+
+      let rows: any[] = [];
+      if (testIds.length > 0) {
+        const { data, error } = await supabase
+          .from("test_attempts")
+          .select("id, student_id, test_id, total_score, scores, passed, tab_switches, auto_submitted, proctor_events, completed_at, profiles(id, name, email, usn, branch, cgpa), tests(id, title, scheduled_date, pass_criteria, question_bank, company_id)")
+          .in("test_id", testIds)
+          .order("completed_at", { ascending: false });
+        if (error) throw error;
+        rows = data ?? [];
+      }
+      setReportData(rows);
+
+      // Load already-shortlisted students from round_participants + shortlist notifications
+      const shortlisted = new Set<string>();
+      if (loadedDbRounds.length > 0) {
+        const rIds = loadedDbRounds.map((r) => r.id);
+        const { data: parts } = await supabase
+          .from("round_participants")
+          .select("drive_round_id, student_id, status")
+          .in("drive_round_id", rIds)
+          .eq("status", "qualified");
+        (parts ?? []).forEach((p: any) => {
+          const roundObj = loadedDbRounds.find((r) => r.id === p.drive_round_id);
+          if (roundObj) shortlisted.add(`${p.student_id}:${roundObj.round_number}`);
+        });
+      }
+      if (rows.length > 0) {
+        const sIds = Array.from(new Set(rows.map((r) => r.student_id).filter(Boolean)));
+        if (sIds.length > 0) {
+          const { data: notifs } = await supabase
+            .from("notifications")
+            .select("user_id, title")
+            .in("user_id", sIds)
+            .ilike("title", `%Shortlisted%${comp?.name || ""}%`);
+          (notifs ?? []).forEach((n: any) => {
+            rows.forEach((r) => {
+              if (r.student_id === n.user_id) {
+                const rNum = Number(r.tests?.pass_criteria?.round_number) || 1;
+                shortlisted.add(`${r.student_id}:${rNum}`);
+              }
+            });
+          });
+        }
+      }
+      setShortlistedIds(shortlisted);
     } catch (err: any) {
       console.error("Error fetching report data:", err);
       toast.error("Failed to load recruitment report");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleShortlist = async (row: any) => {
+    const studentId = row.student_id || row.profiles?.id;
+    const studentEmail = row.profiles?.email;
+    const studentName = row.profiles?.name || studentEmail || "Candidate";
+    const currentRoundNum = Number(row.tests?.pass_criteria?.round_number) || 1;
+    const currentRoundObj = companyRounds.find((r) => r.roundNumber === currentRoundNum) || companyRounds[0];
+    const nextRoundObj = companyRounds.find((r) => r.roundNumber === currentRoundNum + 1) || null;
+    const currentRoundName = row.tests?.pass_criteria?.round_name || currentRoundObj?.name || `Round ${currentRoundNum}`;
+    const nextRoundName = nextRoundObj
+      ? (nextRoundObj.name.toLowerCase().startsWith("round") ? nextRoundObj.name : `Round ${nextRoundObj.roundNumber}: ${nextRoundObj.name}`)
+      : "Final Offer / HR Selection";
+    const compName = company?.name || "Campus Recruitment";
+    const key = `${studentId}:${currentRoundNum}`;
+
+    if (!studentId) {
+      toast.error("Candidate account ID missing.");
+      return;
+    }
+
+    setShortlistingId(row.id);
+    try {
+      // 1. Mark qualified in current drive_rounds & pending in next round
+      const currentDbRound = dbRounds.find((r) => r.round_number === currentRoundNum);
+      if (currentDbRound) {
+        await supabase.from("round_participants").upsert(
+          {
+            drive_round_id: currentDbRound.id,
+            student_id: studentId,
+            status: "qualified",
+            score: row.total_score ?? null,
+            recruiter_notes: `Shortlisted from ${row.tests?.title || currentRoundName}`,
+            evaluated_by: user?.id ?? null,
+            evaluated_at: new Date().toISOString(),
+          },
+          { onConflict: "drive_round_id,student_id" }
+        );
+      }
+
+      const nextDbRound = dbRounds.find((r) => r.round_number === currentRoundNum + 1);
+      if (nextDbRound) {
+        await supabase.from("round_participants").upsert(
+          {
+            drive_round_id: nextDbRound.id,
+            student_id: studentId,
+            status: "pending",
+            recruiter_notes: `Shortlisted to ${nextRoundName}`,
+          },
+          { onConflict: "drive_round_id,student_id" }
+        );
+      }
+
+      // 2. Insert immediate website notification for the student
+      await supabase.from("notifications").insert({
+        user_id: studentId,
+        title: `🎉 Shortlisted for Next Round — ${compName}`,
+        message: `Congratulations ${studentName}! You cleared "${currentRoundName}" (${row.tests?.title || compName}) and have been shortlisted for ${nextRoundName}.`,
+        type: "shortlist",
+        link: "/dashboard/tests",
+        read: false,
+      });
+
+      // 3. Immediately dispatch email automation from gowdaroshan49@gmail.com
+      let emailSent = false;
+      if (studentEmail) {
+        try {
+          const emailRes = await fetch("/api/send-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "shortlist",
+              to: studentEmail,
+              studentName,
+              companyName: compName,
+              assessmentTitle: row.tests?.title || currentRoundName,
+              currentRound: currentRoundName,
+              nextRound: nextRoundName,
+              portalLink: `${window.location.origin}/dashboard/tests`,
+            }),
+          });
+          emailSent = emailRes.ok;
+        } catch (emailErr) {
+          console.warn("Shortlist email dispatch warning:", emailErr);
+        }
+      }
+
+      setShortlistedIds((prev) => {
+        const next = new Set(prev);
+        next.add(key);
+        return next;
+      });
+
+      toast.success(
+        emailSent
+          ? `${studentName} shortlisted! Notification & email sent from gowdaroshan49@gmail.com.`
+          : `${studentName} shortlisted! Website notification sent to student.`
+      );
+    } catch (err: any) {
+      console.error("Shortlist error:", err);
+      toast.error(err?.message || "Failed to shortlist candidate");
+    } finally {
+      setShortlistingId(null);
     }
   };
 
@@ -150,6 +313,7 @@ export default function CompanyReports() {
                   <th className="p-3">Status</th>
                   <th className="p-3">Proctor Summary</th>
                   <th className="p-3">Submitted At</th>
+                  <th className="p-3 text-right">Shortlist</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border font-medium">
@@ -226,8 +390,30 @@ export default function CompanyReports() {
                           </Button>
                         </div>
                       </td>
-                      <td className="p-3 text-muted-foreground">
+                      <td className="p-3 text-muted-foreground whitespace-nowrap">
                         {row.completed_at ? new Date(row.completed_at).toLocaleDateString() : "-"}
+                      </td>
+                      <td className="p-3 text-right whitespace-nowrap">
+                        {(() => {
+                          const rNum = Number(row.tests?.pass_criteria?.round_number) || 1;
+                          const isShortlisted = shortlistedIds.has(`${row.student_id || row.profiles?.id}:${rNum}`);
+                          const isBusy = shortlistingId === row.id;
+                          return isShortlisted ? (
+                            <Badge className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 text-[11px] font-bold gap-1 whitespace-nowrap px-2.5 py-1">
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Shortlisted
+                            </Badge>
+                          ) : (
+                            <Button
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => handleShortlist(row)}
+                              className="h-8 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold gap-1.5 px-3"
+                            >
+                              {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
+                              Shortlist
+                            </Button>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );

@@ -43,22 +43,43 @@ export default function AdminStudents() {
     const fetchData = async () => {
       setLoading(true);
       try {
-        const [profilesRes, rolesRes, companiesRes] = await Promise.all([
+        const [profilesRes, rolesRes, companiesRes, invitesRes] = await Promise.all([
           supabase.from("profiles").select("*").order("created_at", { ascending: false }),
           supabase.from("user_roles").select("*"),
           supabase.from("companies").select("*"),
+          supabase.from("company_invites" as any).select("email, company_name"),
         ]);
 
         const profiles = profilesRes.data ?? [];
         const roles = rolesRes.data ?? [];
         const companies = companiesRes.data ?? [];
+        const invitesOk = !invitesRes.error && Array.isArray(invitesRes.data);
+        const activeAdminInviteEmails = new Set<string>();
+        const activeRecruiterInviteEmails = new Set<string>();
+        if (invitesOk) {
+          (invitesRes.data as any[]).forEach((inv) => {
+            const em = (inv.email || "").trim().toLowerCase();
+            if (!em) return;
+            if (inv.company_name === "Placement Admin") activeAdminInviteEmails.add(em);
+            else activeRecruiterInviteEmails.add(em);
+          });
+        }
 
-        // Build mapping of user_id -> role
+        // Build mapping of user_id -> highest role (admin > company > student)
+        const priority: Record<string, number> = { admin: 3, company: 2, student: 1 };
         const roleMap: Record<string, "admin" | "company" | "student"> = {};
         const emailRoleMap: Record<string, "admin" | "company" | "student"> = {};
         roles.forEach((r: any) => {
-          if (r.user_id) roleMap[r.user_id] = r.role;
-          if (r.email) emailRoleMap[r.email.toLowerCase()] = r.role;
+          const rRole = r.role as "admin" | "company" | "student";
+          if (r.user_id && (!roleMap[r.user_id] || priority[rRole] > priority[roleMap[r.user_id]])) {
+            roleMap[r.user_id] = rRole;
+          }
+          if (r.email) {
+            const em = r.email.toLowerCase();
+            if (!emailRoleMap[em] || priority[rRole] > priority[emailRoleMap[em]]) {
+              emailRoleMap[em] = rRole;
+            }
+          }
         });
 
         // Identify company users
@@ -70,21 +91,37 @@ export default function AdminStudents() {
         const combined: AccountUser[] = [];
         const seenUserIds = new Set<string>();
 
-        // 1. Process all profiles
+        // 1. Process all profiles with invite-verified role demotion
         profiles.forEach((p) => {
           seenUserIds.add(p.id);
+          const cleanEmail = (p.email || "").trim().toLowerCase();
           let assignedRole: "student" | "admin" | "company" = "student";
-          if (roleMap[p.id]) {
+          if (cleanEmail === "gowdaroshan49@gmail.com") {
+            assignedRole = "admin";
+          } else if (invitesOk && activeAdminInviteEmails.has(cleanEmail)) {
+            assignedRole = "admin";
+          } else if (invitesOk && activeRecruiterInviteEmails.has(cleanEmail)) {
+            assignedRole = "company";
+          } else if (roleMap[p.id]) {
             assignedRole = roleMap[p.id];
-          } else if (p.email && emailRoleMap[p.email.toLowerCase()]) {
-            assignedRole = emailRoleMap[p.email.toLowerCase()];
+          } else if (cleanEmail && emailRoleMap[cleanEmail]) {
+            assignedRole = emailRoleMap[cleanEmail];
           } else if (companyUserIds.has(p.id)) {
             assignedRole = "company";
           }
 
-          // In case the admin registered under this email
-          if (p.email?.toLowerCase() === "gowdaroshan49@gmail.com") {
-            assignedRole = "admin";
+          // Dynamic demotion sync: if user has no active invite in company_invites, demote stale admin/recruiter to student everywhere
+          if (invitesOk && cleanEmail && cleanEmail !== "gowdaroshan49@gmail.com") {
+            if (assignedRole === "company" && !activeRecruiterInviteEmails.has(cleanEmail)) {
+              assignedRole = "student";
+              supabase.from("user_roles").delete().eq("user_id", p.id).eq("role", "company").then(() => {});
+              supabase.from("user_roles").upsert({ user_id: p.id, role: "student" as any, email: cleanEmail }, { onConflict: "user_id,role" }).then(() => {});
+              supabase.from("companies").delete().or(`user_id.eq.${p.id},email.ilike.${cleanEmail}`).then(() => {});
+            } else if (assignedRole === "admin" && !activeAdminInviteEmails.has(cleanEmail)) {
+              assignedRole = "student";
+              supabase.from("user_roles").delete().eq("user_id", p.id).eq("role", "admin").then(() => {});
+              supabase.from("user_roles").upsert({ user_id: p.id, role: "student" as any, email: cleanEmail }, { onConflict: "user_id,role" }).then(() => {});
+            }
           }
 
           combined.push({
@@ -104,9 +141,14 @@ export default function AdminStudents() {
           });
         });
 
-        // 2. Add any roles not having a profile (e.g. freshly invited companies or direct admins)
+        // 2. Add any roles not having a profile (only if still invited or student)
         roles.forEach((r: any) => {
           if (r.user_id && !seenUserIds.has(r.user_id)) {
+            const cleanEmail = (r.email || "").trim().toLowerCase();
+            if (invitesOk && cleanEmail && cleanEmail !== "gowdaroshan49@gmail.com") {
+              if (r.role === "company" && !activeRecruiterInviteEmails.has(cleanEmail)) return;
+              if (r.role === "admin" && !activeAdminInviteEmails.has(cleanEmail)) return;
+            }
             seenUserIds.add(r.user_id);
             combined.push({
               id: r.user_id,

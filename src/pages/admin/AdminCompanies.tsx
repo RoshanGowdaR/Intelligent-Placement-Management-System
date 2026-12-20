@@ -374,84 +374,57 @@ export default function AdminCompanies() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Package</TableHead>
-                <TableHead>Rounds</TableHead>
-                <TableHead>Min CGPA</TableHead>
-                <TableHead>Skills</TableHead>
-                <TableHead className="w-44">Actions</TableHead>
+                <TableHead>Company</TableHead>
+                <TableHead className="text-right w-56">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filtered.map((c) => {
-                const criteria = (c.eligibility_criteria as Record<string, number>) ?? {};
-                const skills = (c.skills_priority as string[]) ?? [];
-                const rounds = getCompanyRounds(c, roundsByCompany[c.id]);
-                return (
-                  <TableRow key={c.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-3 min-w-[200px]">
-                        <CompanyLogo name={c.name} logoUrl={(c.contact_info as any)?.logo_url || (c as any).logo_url} size="md" />
-                        <div>
-                          <p className="font-semibold text-foreground">{c.name}</p>
-                          {(c as any).job_location && <p className="text-xs text-muted-foreground">{(c as any).job_location}</p>}
-                        </div>
+              {filtered.map((c) => (
+                <TableRow key={c.id}>
+                  <TableCell>
+                    <div className="flex items-center gap-3 min-w-[220px]">
+                      <CompanyLogo name={c.name} logoUrl={(c.contact_info as any)?.logo_url || (c as any).logo_url} size="md" />
+                      <div>
+                        <p className="font-semibold text-foreground">{c.name}</p>
+                        {(c as any).job_location && <p className="text-xs text-muted-foreground">{(c as any).job_location}</p>}
                       </div>
-                    </TableCell>
-                    <TableCell className="text-sm min-w-[160px]">{(c as any).job_role || "—"}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">{(c as any).salary_package || "—"}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <Badge variant="outline" className="text-xs font-semibold gap-1 border-primary/30 text-primary whitespace-nowrap">
-                        <Layers className="h-3 w-3" />
-                        {rounds.length} {rounds.length === 1 ? "Round" : "Rounds"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{criteria.min_cgpa ?? "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1 min-w-[140px]">
-                        {skills.length > 0 ? skills.slice(0, 3).map((s, i) => (
-                          <Badge key={i} variant="secondary" className="text-xs whitespace-nowrap">{s}</Badge>
-                        )) : "—"}
-                        {skills.length > 3 && <Badge variant="outline" className="text-xs whitespace-nowrap">+{skills.length - 3}</Badge>}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1 whitespace-nowrap">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-8 text-xs gap-1 px-2.5 whitespace-nowrap"
-                          onClick={() => {
-                            setDetailsCompany(c);
-                            setDetailsOpen(true);
-                          }}
-                        >
-                          <Eye className="h-3.5 w-3.5" /> More Details
-                        </Button>
-                        <Button variant="ghost" size="icon" onClick={() => handleEdit(c)} title="Edit company"><Pencil className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" title="Delete company" onClick={() => {
-                          setDeleteTarget({
-                            title: `Company "${c.name}"`,
-                            itemType: "company",
-                            description: "All job roles, recruitment drives, and student applications associated with this company will be affected.",
-                            onConfirmDelete: async () => {
-                              const { error } = await supabase.from("companies").delete().eq("id", c.id);
-                              if (error) { toast.error(error.message); return; }
-                              toast.success(`Company "${c.name}" deleted successfully.`);
-                              fetchCompanies();
-                            },
-                          });
-                          setDeleteDialogOpen(true);
-                        }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 text-xs gap-1.5 px-3 whitespace-nowrap"
+                        onClick={() => {
+                          setDetailsCompany(c);
+                          setDetailsOpen(true);
+                        }}
+                      >
+                        <Eye className="h-3.5 w-3.5" /> More Details
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => handleEdit(c)} title="Edit company"><Pencil className="h-4 w-4" /></Button>
+                      <Button variant="ghost" size="icon" title="Delete company" onClick={() => {
+                        setDeleteTarget({
+                          title: `Company "${c.name}"`,
+                          itemType: "company",
+                          description: "All job roles, recruitment drives, and student applications associated with this company will be affected.",
+                          onConfirmDelete: async () => {
+                            const { error } = await supabase.from("companies").delete().eq("id", c.id);
+                            if (error) { toast.error(error.message); return; }
+                            toast.success(`Company "${c.name}" deleted successfully.`);
+                            fetchCompanies();
+                          },
+                        });
+                        setDeleteDialogOpen(true);
+                      }}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
               {filtered.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">No companies found</TableCell>
+                  <TableCell colSpan={2} className="py-8 text-center text-muted-foreground">No companies found</TableCell>
                 </TableRow>
               )}
             </TableBody>

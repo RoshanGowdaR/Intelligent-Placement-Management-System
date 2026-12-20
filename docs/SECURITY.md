@@ -40,7 +40,9 @@ Every table in the PostgreSQL database is protected by Row Level Security polici
 | **`round_participants`**| Student views own status; Recruiter evaluates | Recruiter or Admin | Recruiter or Admin | Recruiter or Admin |
 | **`notifications`**| User owns notification (`user_id = auth.uid()`) | Admin, Company (or `companies` owner), or self | User owns notification (mark read) | User owns notification (delete) |
 
-> See migrations [`20261106110000_revoke_role_enforcement_and_purge_hemanth.sql`](../supabase/migrations/20261106110000_revoke_role_enforcement_and_purge_hemanth.sql), [`20261112000000_fix_recruiter_onboarding_rls.sql`](../supabase/migrations/20261112000000_fix_recruiter_onboarding_rls.sql), and [`20261220000000_complete_invite_role_rls_and_jd_pdf.sql`](../supabase/migrations/20261220000000_complete_invite_role_rls_and_jd_pdf.sql) (includes `public.claim_invited_role()` RPC, `handle_new_user()` invite role provisioning, and `jd-documents` bucket policies).
+| **`announcements`** | All authenticated users (`SELECT`) | Admin only (`has_role('admin')`) | Admin only | Admin only |
+
+> See migrations [`20261106110000_revoke_role_enforcement_and_purge_hemanth.sql`](../supabase/migrations/20261106110000_revoke_role_enforcement_and_purge_hemanth.sql), [`20261112000000_fix_recruiter_onboarding_rls.sql`](../supabase/migrations/20261112000000_fix_recruiter_onboarding_rls.sql), [`20261220000000_complete_invite_role_rls_and_jd_pdf.sql`](../supabase/migrations/20261220000000_complete_invite_role_rls_and_jd_pdf.sql), and [`20261220120000_announcements_role_demotion_and_demo_seed.sql`](../supabase/migrations/20261220120000_announcements_role_demotion_and_demo_seed.sql).
 
 ---
 

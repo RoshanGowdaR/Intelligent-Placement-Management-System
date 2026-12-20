@@ -18,7 +18,7 @@ import {
 import {
   LayoutDashboard, Building2, FileText, Users, BarChart3, ClipboardList,
   GraduationCap, CalendarDays, Trophy, UserCircle, LogOut, Menu, Shield, GitBranch,
-  Search, Sparkles, Settings, HelpCircle, ChevronDown, Bell, CheckCircle2, Lock, Bot,
+  Search, Sparkles, Settings, HelpCircle, ChevronDown, Bell, CheckCircle2, Lock, Bot, Megaphone,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NotificationCenter } from "@/components/NotificationCenter";
@@ -35,6 +35,7 @@ const adminLinks = [
   { title: "Analytics", url: "/admin/analytics", icon: BarChart3 },
   { title: "Reports", url: "/admin/reports", icon: FileText },
   { title: "Leaderboard", url: "/admin/leaderboard", icon: Trophy },
+  { title: "Announcements", url: "/admin/announcements", icon: Megaphone },
   { title: "Notifications", url: "/admin/notifications", icon: Bell },
   { title: "Security", url: "/admin/settings", icon: Shield },
 ];
@@ -42,7 +43,7 @@ const adminLinks = [
 const companyLinks = [
   { title: "Overview", url: "/company", icon: LayoutDashboard },
   { title: "Placement AI", url: "/company/ai", icon: Bot },
-  { title: "Company Profile", url: "/company/onboarding?mode=edit", icon: Building2 },
+  { title: "Company Profile", url: "/company/profile", icon: Building2 },
   { title: "Drive Rounds", url: "/company/rounds", icon: GitBranch },
   { title: "Assessments", url: "/company/tests", icon: ClipboardList },
   { title: "Candidates", url: "/company/candidates", icon: Users },
@@ -56,6 +57,7 @@ const studentLinks = [
   { title: "Profile Studio", url: "/dashboard/profile", icon: UserCircle },
   { title: "Applications", url: "/dashboard/companies", icon: Building2 },
   { title: "My Assessments", url: "/dashboard/tests", icon: ClipboardList },
+  { title: "Announcements", url: "/dashboard/announcements", icon: Megaphone },
   { title: "Meetings", url: "/dashboard/meetings", icon: CalendarDays },
   { title: "Score Card", url: "/dashboard/scorecard", icon: Trophy },
   { title: "Notifications", url: "/dashboard/notifications", icon: Bell },

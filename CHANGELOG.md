@@ -4,6 +4,39 @@ All notable changes to the **Intelligent Placement Management System (IPMS)** ar
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - 2026-12-20
+
+### Added
+- **Dedicated Recruiter Company Profile Page (`CompanyProfile.tsx`)**:
+  - Updated the Recruiter Portal **Company Profile** sidebar link to `/company/profile` displaying the 3-section preview (Job Description + JD PDF, Rounds Details, Eligibility Criteria) with an **Edit Company Profile** button routing to `/company/onboarding?mode=edit`.
+- **Recruiter Dynamic Round Selection (`CompanyTests.tsx`)**:
+  - Populated the **Hiring Round** dropdown during assessment creation directly from the company's configured rounds (merging `drive_rounds` and onboarding `contact_info.rounds_detail`) and automatically linked `drive_rounds.test_id`.
+- **Shortlist Automation + Email from `gowdaroshan49@gmail.com` (`CompanyReports.tsx`, `api/send-email.ts`)**:
+  - Added a **`Shortlist`** button on every student row inside Recruiter Reports (updating to **`Shortlisted`** once selected).
+  - Clicking **Shortlist** updates `round_participants` (marking the current round `qualified` and advancing the student to the next round as `pending`), inserts an immediate website notification, and triggers `POST /api/send-email` with `action: "shortlist"` (SMTP reply-to `gowdaroshan49@gmail.com`).
+- **Student Assessments `Not Attended` & `Attended & Hiring Flow` Tabs (`StudentTests.tsx`)**:
+  - Split **My Assessments** into **Not Attended** and **Attended & Hiring Flow** tabs.
+  - Inside **Attended**, each card renders a live vertical hiring flow showing completed/shortlisted stages, the upcoming shortlisted round, and `Final Offer`.
+- **Admin-Only Announcements Channel (`Announcements.tsx`)**:
+  - Added `/admin/announcements` (Admin can post & delete announcements with category tags) and `/dashboard/announcements` (strictly read-only for Students).
+  - Backed by `public.announcements` (with automatic `notifications` fallback if the migration has not yet been run).
+- **SQL Migration (`20261220120000_announcements_role_demotion_and_demo_seed.sql`)**:
+  - Creates `public.announcements` with RLS (Admin write, authenticated read-only).
+  - Demotes `animelover636294@gmail.com` back to `student` and removes duplicate blank `"Disha N Jain"` company rows.
+  - Links `basavarajrm33@gmail.com` (`TCS`) with 3 rounds, creates TCS & demo company assessments, and seeds student attempts where `hmtchn777@gmail.com`, `dhanushct26@gmail.com`, `guest9806789@gmail.com`, and `testuser946046@gmail.com` fail and all other students clear.
+
+### Changed
+- **Clean Admin Companies Table (`AdminCompanies.tsx`)**:
+  - Removed redundant `Role`, `Package`, `Rounds`, `Min CGPA`, and `Skills` columns from the table listing because all details live inside **`More Details`**.
+
+### Fixed
+- **Cross-Portal Role Demotion Sync (`AdminStudents.tsx`, `AdminSettings.tsx`, `useAuth.tsx`)**:
+  - `AdminStudents.tsx` now cross-checks `user_roles` against `company_invites` and automatically demotes stale revoked `company`/`admin` rows (such as `animelover636294@gmail.com`) to `student`.
+  - `TwoFactorRevokeDialog` in `AdminSettings.tsx` and `resolveUserRole()` in `useAuth.tsx` now explicitly upsert `student` role when revoking an admin or recruiter invite.
+- Fixed `CompanyReports.tsx` query to load company `test_id`s explicitly via `.in("test_id", testIds)` instead of a joined-table `.or(...)` filter.
+
+---
+
 ## [3.3.0] - 2026-12-20
 
 ### Added

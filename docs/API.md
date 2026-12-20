@@ -73,7 +73,7 @@ Dispatches automated tokenized recruiter and administrator (`action: "admin_invi
 }
 ```
 
-When `action` is `"admin_invite"` (or `companyName` is `"Placement Admin"`), the endpoint automatically selects the Placement Administrator HTML invitation template. Custom `subject` and `html` overrides are also accepted.
+When `action` is `"admin_invite"` (or `companyName` is `"Placement Admin"`), the endpoint automatically selects the Placement Administrator HTML invitation template. When `action` is `"shortlist"`, it sends the next-round shortlist notification email (accepting `studentName`, `companyName`, `assessmentTitle`, `currentRound`, `nextRound`, and `portalLink`) with `replyTo: "gowdaroshan49@gmail.com"`. Custom `subject` and `html` overrides are also accepted.
 
 #### Success Response (`200 OK`)
 ```json

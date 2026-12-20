@@ -1,4 +1,4 @@
-# 🎓 Intelligent Placement Management System (IPMS v3.3)
+# 🎓 Intelligent Placement Management System (IPMS v3.4)
 
 > **Autonomous Campus Placement, AI Anti-Cheat Proctoring & Recruitment Intelligence Ecosystem — Malnad College of Engineering, Hassan**
 

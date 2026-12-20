@@ -16,7 +16,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const { to, subject, html, companyName, inviteLink, action } = req.body || {};
+    const {
+      to,
+      subject,
+      html,
+      companyName,
+      inviteLink,
+      action,
+      studentName,
+      currentRound,
+      nextRound,
+      assessmentTitle,
+      portalLink,
+    } = req.body || {};
 
     const targetEmail = to || req.body?.email;
     if (!targetEmail) {
@@ -42,12 +54,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } as any);
 
     const isAdminInvite = action === "admin_invite" || companyName === "Placement Admin";
+    const isShortlist = action === "shortlist";
 
-    const mailSubject = subject || (isAdminInvite
-      ? `🎓 Placement Administrator Invitation — Intelligent Placement Management System`
-      : `🏢 Campus Placement Drive Invitation — ${companyName || "Recruiter"}`);
+    const mailSubject = subject || (
+      isShortlist
+        ? `🎉 Shortlisted for ${nextRound || "Next Round"} — ${companyName || "Campus Recruitment"}`
+        : isAdminInvite
+        ? `🎓 Placement Administrator Invitation — Intelligent Placement Management System`
+        : `🏢 Campus Placement Drive Invitation — ${companyName || "Recruiter"}`
+    );
 
-    const mailHtml = html || (isAdminInvite ? `
+    const shortlistHtml = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 580px; margin: 0 auto; padding: 36px; background-color: #0b0b10; color: #ffffff; border-radius: 20px; border: 1px solid #232336;">
+        <div style="text-align: center; margin-bottom: 28px;">
+          <div style="display: inline-block; background: #10b981; width: 52px; height: 52px; line-height: 52px; border-radius: 16px; font-size: 26px; text-align: center;">🎉</div>
+          <h1 style="color: #ffffff; font-size: 22px; margin: 12px 0 4px 0; font-weight: 800;">Congratulations, You're Shortlisted!</h1>
+          <p style="color: #34d399; font-size: 13px; font-weight: 700; margin: 0; letter-spacing: 0.5px;">${(companyName || "CAMPUS PLACEMENT DRIVE").toUpperCase()}</p>
+        </div>
+
+        <div style="background: linear-gradient(180deg, #141420 0%, #10101a 100%); padding: 28px; border-radius: 16px; border: 1px solid #28283f; margin-bottom: 24px;">
+          <h2 style="color: #ffffff; font-size: 18px; margin-top: 0; font-weight: 700;">
+            Dear ${studentName || "Candidate"},
+          </h2>
+          <p style="color: #d1d1e0; line-height: 1.65; font-size: 14px;">
+            We are pleased to inform you that you have been <strong style="color: #34d399;">shortlisted</strong> for the next stage of the <strong>${companyName || "Campus Recruitment"}</strong> hiring process${assessmentTitle ? ` based on your performance in <strong>${assessmentTitle}</strong>` : ""}.
+          </p>
+          <div style="background: #0d1f19; border: 1px solid #10b98144; border-radius: 12px; padding: 16px; margin-top: 16px; font-size: 13px; color: #d1fae5;">
+            <div><strong>Completed Stage:</strong> ${currentRound || "Round 1 Assessment"}</div>
+            <div style="margin-top: 6px;"><strong>Progressed To:</strong> ${nextRound || "Next Selection Round"}</div>
+          </div>
+          <p style="color: #a8a8c0; line-height: 1.6; font-size: 13px; margin-top: 16px;">
+            Log in to the IPMS portal and open <strong>My Assessments → Attended</strong> to view your updated hiring flow and upcoming round details.
+          </p>
+        </div>
+
+        ${portalLink ? `
+        <div style="text-align: center; margin: 28px 0;">
+          <a href="${portalLink}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #ffffff; font-weight: 700; text-decoration: none; padding: 14px 32px; border-radius: 12px; font-size: 14px;">
+            View Hiring Flow &amp; Next Round →
+          </a>
+        </div>` : ""}
+
+        <div style="border-top: 1px solid #1f1f2e; padding-top: 18px; text-align: center;">
+          <p style="color: #6e6e85; font-size: 12px; line-height: 1.5; margin: 0;">
+            Sent by the Placement Office (gowdaroshan49@gmail.com) • Malnad College of Engineering IPMS
+          </p>
+        </div>
+      </div>
+    `;
+
+    const mailHtml = html || (isShortlist ? shortlistHtml : isAdminInvite ? `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 580px; margin: 0 auto; padding: 36px; background-color: #0b0b10; color: #ffffff; border-radius: 20px; border: 1px solid #232336;">
         <div style="text-align: center; margin-bottom: 28px;">
           <div style="display: inline-block; background: #6c5ce7; width: 48px; height: 48px; line-height: 48px; border-radius: 14px; font-size: 24px; text-align: center;">🛡️</div>
@@ -130,7 +186,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     `);
 
     const info = await transporter.sendMail({
-      from: `"Intelligent Placement Management System" <${gmailUser}>`,
+      from: `"IPMS Placement Office" <${gmailUser}>`,
+      replyTo: "gowdaroshan49@gmail.com",
       to: targetEmail,
       subject: mailSubject,
       html: mailHtml,

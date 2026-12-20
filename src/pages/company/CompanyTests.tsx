@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import CompanyLogo from "@/components/CompanyLogo";
+import { getCompanyRounds, type CompanyRoundDetail } from "@/lib/companyDetails";
 import { ClipboardList, Plus, Trash2, Clock, Calendar, CheckCircle2, AlertTriangle, Users, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { isPast } from "date-fns";
@@ -27,6 +28,7 @@ import { isPast } from "date-fns";
 export default function CompanyTests() {
   const { user } = useAuth();
   const [tests, setTests] = useState<any[]>([]);
+  const [companyRounds, setCompanyRounds] = useState<CompanyRoundDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -75,7 +77,21 @@ export default function CompanyTests() {
     setLoading(true);
 
     try {
-      const comp = await fetchCompanyForUser(user.id, user.email, "id, name");
+      const comp = await fetchCompanyForUser(user.id, user.email, "*");
+
+      if (comp?.id) {
+        const { data: dbRounds } = await supabase
+          .from("drive_rounds")
+          .select("*")
+          .eq("company_id", comp.id)
+          .order("round_number", { ascending: true });
+        const merged = getCompanyRounds(comp, dbRounds ?? []);
+        setCompanyRounds(merged);
+        if (merged.length > 0 && !sessionStorage.getItem("company_test_round_name")) {
+          setRoundName(merged[0].name);
+          setRoundNumber(merged[0].roundNumber);
+        }
+      }
 
       let query = supabase.from("tests").select("*, schedules(count)");
       if (comp?.id) {
@@ -189,6 +205,17 @@ export default function CompanyTests() {
 
       if (!insertedTest) {
         throw new Error("Failed creating assessment after retrying with compatible columns.");
+      }
+
+      // Link test_id to matching drive_rounds row for this company & roundNumber
+      if (comp?.id && insertedTest?.id) {
+        try {
+          await supabase
+            .from("drive_rounds")
+            .update({ test_id: insertedTest.id })
+            .eq("company_id", comp.id)
+            .eq("round_number", roundNumber);
+        } catch (_) {}
       }
 
       // Broadcast notification to students
@@ -416,27 +443,45 @@ export default function CompanyTests() {
                 <Select
                   value={roundName}
                   onValueChange={(val) => {
-                    let num = 1;
-                    if (val.startsWith("Round 1")) num = 1;
-                    else if (val.startsWith("Round 2")) num = 2;
-                    else if (val.startsWith("Round 3")) num = 3;
-                    else if (val.startsWith("Round 4")) num = 4;
-                    else if (val.startsWith("Round 5")) num = 5;
-                    setRoundName(val);
-                    setRoundNumber(num);
+                    const matched = companyRounds.find((r) => r.name === val);
+                    if (matched) {
+                      setRoundName(matched.name);
+                      setRoundNumber(matched.roundNumber);
+                    } else {
+                      const numMatch = val.match(/Round\s*(\d+)/i);
+                      setRoundName(val);
+                      setRoundNumber(numMatch ? Number(numMatch[1]) : 1);
+                    }
                   }}
                 >
                   <SelectTrigger className="h-11 rounded-xl border-border bg-muted/40 text-foreground">
                     <SelectValue placeholder="Select Round" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Round 1: Online Technical Assessment (OA)">Round 1: Online Technical Assessment (OA)</SelectItem>
-                    <SelectItem value="Round 2: Coding & Problem Solving Round">Round 2: Coding & Problem Solving Round</SelectItem>
-                    <SelectItem value="Round 3: Technical Interview & Live Assessment">Round 3: Technical Interview & Live Assessment</SelectItem>
-                    <SelectItem value="Round 4: System Architecture & Design">Round 4: System Architecture & Design</SelectItem>
-                    <SelectItem value="Round 5: HR & Leadership Interview">Round 5: HR & Leadership Interview</SelectItem>
+                    {companyRounds.length > 0 ? (
+                      companyRounds.map((r) => (
+                        <SelectItem key={r.id} value={r.name}>
+                          {r.name.toLowerCase().startsWith("round")
+                            ? r.name
+                            : `Round ${r.roundNumber}: ${r.name}`}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      <>
+                        <SelectItem value="Round 1: Online Technical Assessment (OA)">Round 1: Online Technical Assessment (OA)</SelectItem>
+                        <SelectItem value="Round 2: Coding & Problem Solving Round">Round 2: Coding & Problem Solving Round</SelectItem>
+                        <SelectItem value="Round 3: Technical Interview & Live Assessment">Round 3: Technical Interview & Live Assessment</SelectItem>
+                        <SelectItem value="Round 4: System Architecture & Design">Round 4: System Architecture & Design</SelectItem>
+                        <SelectItem value="Round 5: HR & Leadership Interview">Round 5: HR & Leadership Interview</SelectItem>
+                      </>
+                    )}
                   </SelectContent>
                 </Select>
+                {companyRounds.length > 0 && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Showing all {companyRounds.length} round(s) configured in your Company Profile.
+                  </p>
+                )}
               </div>
             </div>
 

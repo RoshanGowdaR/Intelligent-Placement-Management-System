@@ -1134,21 +1134,37 @@ function TwoFactorRevokeDialog({
         } catch (_) {}
       }
 
-      // 2. Remove role from user_roles to prevent further recruiter/admin access
+      // 2. Remove privileged role from user_roles and explicitly demote to 'student'
       if (target.email) {
         try {
+          const cleanTargetEmail = target.email.trim().toLowerCase();
           if (target.type === "recruiter") {
             await supabase
               .from("user_roles")
               .delete()
-              .ilike("email", target.email)
+              .ilike("email", cleanTargetEmail)
               .eq("role", "company");
-          } else if (target.type === "admin" && target.email.toLowerCase() !== "gowdaroshan49@gmail.com") {
+          } else if (target.type === "admin" && cleanTargetEmail !== "gowdaroshan49@gmail.com") {
             await supabase
               .from("user_roles")
               .delete()
-              .ilike("email", target.email)
+              .ilike("email", cleanTargetEmail)
               .eq("role", "admin");
+          }
+
+          const { data: profMatch } = await supabase
+            .from("profiles")
+            .select("id")
+            .ilike("email", cleanTargetEmail)
+            .limit(1);
+          const demoteUserId = profMatch?.[0]?.id;
+          if (demoteUserId) {
+            await supabase
+              .from("user_roles")
+              .upsert(
+                { user_id: demoteUserId, role: "student" as any, email: cleanTargetEmail },
+                { onConflict: "user_id,role" }
+              );
           }
         } catch (_) {}
       }

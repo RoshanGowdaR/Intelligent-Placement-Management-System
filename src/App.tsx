@@ -43,8 +43,10 @@ import CompanyTests from "./pages/company/CompanyTests";
 import CompanyCandidates from "./pages/company/CompanyCandidates";
 import CompanyReports from "./pages/company/CompanyReports";
 import CompanyOnboarding from "./pages/company/CompanyOnboarding";
+import CompanyProfile from "./pages/company/CompanyProfile";
 import CompanyNotifications from "./pages/company/CompanyNotifications";
 import PlacementAIChat from "./pages/ai/PlacementAIChat";
+import Announcements from "./pages/Announcements";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -89,6 +91,7 @@ const App = () => (
               <Route path="/admin/analytics" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminAnalytics /></DashboardLayout></ProtectedRoute>} />
               <Route path="/admin/reports" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminReports /></DashboardLayout></ProtectedRoute>} />
               <Route path="/admin/leaderboard" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminLeaderboard /></DashboardLayout></ProtectedRoute>} />
+              <Route path="/admin/announcements" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><Announcements mode="admin" /></DashboardLayout></ProtectedRoute>} />
               <Route path="/admin/notifications" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminNotifications /></DashboardLayout></ProtectedRoute>} />
               <Route path="/admin/settings" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminSettings /></DashboardLayout></ProtectedRoute>} />
 
@@ -97,6 +100,7 @@ const App = () => (
               <Route path="/company" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyDashboard /></DashboardLayout></ProtectedRoute>} />
               <Route path="/company/ai" element={<ProtectedRoute requiredRole="company"><DashboardLayout><PlacementAIChat forcedRole="company" /></DashboardLayout></ProtectedRoute>} />
               <Route path="/company/dashboard" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyDashboard /></DashboardLayout></ProtectedRoute>} />
+              <Route path="/company/profile" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyProfile /></DashboardLayout></ProtectedRoute>} />
               <Route path="/company/rounds" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyDriveRounds /></DashboardLayout></ProtectedRoute>} />
               <Route path="/company/tests" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyTests /></DashboardLayout></ProtectedRoute>} />
               <Route path="/company/candidates" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyCandidates /></DashboardLayout></ProtectedRoute>} />
@@ -111,6 +115,7 @@ const App = () => (
               <Route path="/dashboard/schedule" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentSchedule /></DashboardLayout></ProtectedRoute>} />
               <Route path="/dashboard/meetings" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentMeetings /></DashboardLayout></ProtectedRoute>} />
               <Route path="/dashboard/scorecard" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentScoreCard /></DashboardLayout></ProtectedRoute>} />
+              <Route path="/dashboard/announcements" element={<ProtectedRoute requiredRole="student"><DashboardLayout><Announcements mode="student" /></DashboardLayout></ProtectedRoute>} />
               <Route path="/dashboard/notifications" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentNotifications /></DashboardLayout></ProtectedRoute>} />
               <Route path="/dashboard/profile" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentProfile /></DashboardLayout></ProtectedRoute>} />
               <Route path="/dashboard/companies" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentCompanies /></DashboardLayout></ProtectedRoute>} />
