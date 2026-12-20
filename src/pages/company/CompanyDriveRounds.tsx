@@ -148,13 +148,24 @@ export default function CompanyDriveRounds() {
 
   const fetchParticipants = async (roundId: string) => {
     try {
-      const { data } = await supabase
-        .from("round_participants")
-        .select("*, profiles(id, name, email, usn, branch, cgpa, resume_url)")
-        .eq("drive_round_id", roundId)
-        .order("score", { ascending: false, nullsFirst: false });
+      const [partRes, profRes] = await Promise.all([
+        supabase
+          .from("round_participants")
+          .select("*")
+          .eq("drive_round_id", roundId)
+          .order("score", { ascending: false, nullsFirst: false }),
+        supabase
+          .from("profiles")
+          .select("id, name, email, usn, branch, cgpa, resume_url"),
+      ]);
 
-      setParticipants(data ?? []);
+      const profMap: Record<string, any> = {};
+      (profRes.data ?? []).forEach((p: any) => { profMap[p.id] = p; });
+      const merged = (partRes.data ?? []).map((p: any) => ({
+        ...p,
+        profiles: profMap[p.student_id] || null,
+      }));
+      setParticipants(merged);
     } catch (err) {
       console.error("Error fetching participants:", err);
     }

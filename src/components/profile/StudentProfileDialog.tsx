@@ -3,6 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   Dialog,
   DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -73,7 +76,11 @@ export function StudentProfileDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl p-0 border-border bg-card shadow-2xl">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl p-0 border-border bg-card shadow-2xl">
+        <DialogHeader className="sr-only">
+          <DialogTitle>{displayName} — Student Profile</DialogTitle>
+          <DialogDescription>Academic record, skills, resume, and contact details for {displayName}.</DialogDescription>
+        </DialogHeader>
         
         {/* Banner Header */}
         <div className="bg-gradient-to-r from-[#5b51d8] via-[#7568f5] to-[#9185ff] p-6 text-white relative">

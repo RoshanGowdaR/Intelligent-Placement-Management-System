@@ -92,26 +92,46 @@ export default function CompanyCandidates() {
 
       if (comp) setCompanyData(comp);
 
-      // 1. Fetch test attempts for tests belonging to this company
-      let attemptsQuery = supabase
-        .from("test_attempts")
-        .select("id, total_score, passed, tab_switches, completed_at, student_id, profiles(id, name, email, usn, branch, cgpa, resume_url, avatar_url, skills, headline, bio, linkedin_url, github_url, portfolio_url, year_of_passing), tests(title, id)")
-        .order("completed_at", { ascending: false });
-
+      // 1. Fetch company tests separately (avoids PostgREST embedded join 400 errors)
+      let testQuery = supabase.from("tests").select("id, title, scheduled_date, pass_criteria, company_id");
       if (comp?.id) {
-        attemptsQuery = attemptsQuery.or(`tests.created_by.eq.${user.id},tests.company_id.eq.${comp.id}`);
+        testQuery = testQuery.or(`created_by.eq.${user.id},company_id.eq.${comp.id}`);
+      } else {
+        testQuery = testQuery.eq("created_by", user.id);
       }
+      const { data: compTests } = await testQuery;
+      const testMap: Record<string, any> = {};
+      (compTests ?? []).forEach((t: any) => { testMap[t.id] = t; });
+      const testIds = (compTests ?? []).map((t: any) => t.id);
 
-      const { data: attemptsData } = await attemptsQuery;
-      setCandidates(attemptsData ?? []);
-
-      // 2. Fetch all student profiles for general eligible talent pool
+      // 2. Fetch profiles (works for all students once recruiter SELECT policy is applied)
       const { data: profilesData } = await supabase
         .from("profiles")
         .select("id, name, email, usn, branch, cgpa, skills, resume_url, avatar_url, headline, bio, linkedin_url, github_url, portfolio_url, year_of_passing")
         .order("cgpa", { ascending: false });
 
+      const profileMap: Record<string, any> = {};
+      (profilesData ?? []).forEach((p: any) => { profileMap[p.id] = p; });
       setEligibleRoster(profilesData ?? []);
+
+      // 3. Fetch attempts for this company's tests & merge client-side
+      if (testIds.length > 0) {
+        const { data: attemptsData, error: attErr } = await supabase
+          .from("test_attempts")
+          .select("id, total_score, passed, tab_switches, completed_at, student_id, test_id")
+          .in("test_id", testIds)
+          .order("completed_at", { ascending: false });
+        if (attErr) throw attErr;
+
+        const merged = (attemptsData ?? []).map((a: any) => ({
+          ...a,
+          profiles: profileMap[a.student_id] || null,
+          tests: testMap[a.test_id] || null,
+        }));
+        setCandidates(merged);
+      } else {
+        setCandidates([]);
+      }
     } catch (err: any) {
       console.error("Error fetching candidates:", err);
       toast.error("Failed to load candidate roster");
@@ -131,7 +151,7 @@ export default function CompanyCandidates() {
   });
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-6 sm:space-y-8 pb-16 w-full min-w-0">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-3xl font-extrabold text-foreground">Candidate Roster</h1>
@@ -152,7 +172,7 @@ export default function CompanyCandidates() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="bg-muted/40 border border-border/70 p-1 rounded-2xl">
+        <TabsList className="bg-muted/40 border border-border/70 p-1 rounded-2xl h-auto flex-wrap w-full sm:w-fit justify-start">
           <TabsTrigger value="registered" className="rounded-xl font-semibold data-[state=active]:bg-primary data-[state=active]:text-white">
             Assessment Submissions ({filteredCandidates.length})
           </TabsTrigger>

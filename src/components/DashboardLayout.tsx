@@ -214,35 +214,35 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
   return (
     <SidebarProvider>
-      <div className="relative flex min-h-screen w-full bg-background">
+      <div className="relative flex min-h-screen w-full max-w-full overflow-x-hidden bg-background">
         <AnimatedBackground />
         <AppSidebar role={role as any} />
         
-        <div className="relative z-10 flex flex-1 flex-col min-w-0">
+        <div className="relative z-10 flex flex-1 flex-col min-w-0 max-w-full overflow-x-hidden">
           
           {/* Top Navbar Header matching Zidio */}
-          <header className="flex h-16 items-center justify-between border-b border-border/40 bg-card/80 px-4 md:px-6 shadow-[0_1px_3px_rgba(0,0,0,0.02)] backdrop-blur-3xl gap-4">
+          <header className="flex h-16 items-center justify-between border-b border-border/40 bg-card/80 px-3 sm:px-4 md:px-6 shadow-[0_1px_3px_rgba(0,0,0,0.02)] backdrop-blur-3xl gap-2 sm:gap-4 min-w-0">
             
             {/* Left: Sidebar trigger + Brand & Breadcrumb */}
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
               <SidebarTrigger>
                 <Menu className="h-5 w-5 text-muted-foreground hover:text-foreground cursor-pointer" />
               </SidebarTrigger>
 
-              <div className="hidden sm:flex items-center gap-2 text-xs">
-                <div className="h-6 w-6 rounded-lg bg-[#5b51d8] flex items-center justify-center text-white">
+              <div className="hidden sm:flex items-center gap-1.5 sm:gap-2 text-xs min-w-0">
+                <div className="h-6 w-6 shrink-0 rounded-lg bg-[#5b51d8] flex items-center justify-center text-white">
                   <Sparkles className="h-3.5 w-3.5 fill-white" />
                 </div>
-                <span className="font-extrabold text-foreground tracking-tight">IPMS</span>
+                <span className="font-extrabold text-foreground tracking-tight whitespace-nowrap">IPMS</span>
+                <span className="text-muted-foreground hidden md:inline">/</span>
+                <span className="font-medium text-muted-foreground hidden md:inline truncate">{breadcrumbSection}</span>
                 <span className="text-muted-foreground">/</span>
-                <span className="font-medium text-muted-foreground">{breadcrumbSection}</span>
-                <span className="text-muted-foreground">/</span>
-                <span className="font-bold text-foreground">{breadcrumbPage}</span>
+                <span className="font-bold text-foreground truncate">{breadcrumbPage}</span>
               </div>
             </div>
 
-            {/* Center: Global Search Bar */}
-            <div className="hidden md:flex flex-1 max-w-md items-center relative">
+            {/* Center: Global Search Bar (shown on wide screens so tablets never crowd) */}
+            <div className="hidden lg:flex flex-1 max-w-md items-center relative min-w-0">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
@@ -302,7 +302,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             </div>
           </header>
 
-          <main className="flex-1 overflow-auto p-4 md:p-8">{children}</main>
+          <main className="flex-1 min-w-0 w-full overflow-x-hidden overflow-y-auto p-3 sm:p-5 md:p-6 lg:p-8">{children}</main>
           {/* Floating AI Mentors: Hidden on /dashboard/tests so students cannot cheat */}
           {role === "student" && !location.pathname.includes("/tests") && <StudentAIAssistant />}
           {role === "admin" && <AdminAIAssistant />}

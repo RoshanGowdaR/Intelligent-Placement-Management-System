@@ -108,13 +108,23 @@ export default function CompanyDashboard() {
       let attemptsList: any[] = [];
 
       if (testIds.length > 0) {
-        const [schedulesRes, attemptsRes] = await Promise.all([
+        const [schedulesRes, attemptsRes, profilesRes] = await Promise.all([
           supabase.from("schedules").select("id", { count: "exact", head: true }).in("test_id", testIds),
-          supabase.from("test_attempts").select("id, student_id, total_score, passed, completed_at, profiles(name, email, branch, cgpa), tests(title)").in("test_id", testIds).order("completed_at", { ascending: false }).limit(6),
+          supabase.from("test_attempts").select("id, student_id, test_id, total_score, passed, completed_at").in("test_id", testIds).order("completed_at", { ascending: false }).limit(6),
+          supabase.from("profiles").select("id, name, email, branch, cgpa"),
         ]);
 
+        const testMap: Record<string, any> = {};
+        testsList.forEach((t: any) => { testMap[t.id] = t; });
+        const profileMap: Record<string, any> = {};
+        (profilesRes.data ?? []).forEach((p: any) => { profileMap[p.id] = p; });
+
         registeredCount = schedulesRes.count ?? 0;
-        attemptsList = attemptsRes.data ?? [];
+        attemptsList = (attemptsRes.data ?? []).map((a: any) => ({
+          ...a,
+          profiles: profileMap[a.student_id] || null,
+          tests: testMap[a.test_id] || null,
+        }));
         setRecentCandidates(attemptsList);
       }
 
@@ -177,7 +187,7 @@ export default function CompanyDashboard() {
   ];
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-6 sm:space-y-8 pb-16 w-full min-w-0">
       
       {/* Header */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

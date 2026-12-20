@@ -47,25 +47,38 @@ export default function CompanyReports() {
         setCompanyRounds(getCompanyRounds(comp, loadedDbRounds));
       }
 
-      // Fetch company's test IDs explicitly so PostgREST filtering never drops attempts
-      let testQuery = supabase.from("tests").select("id");
+      // Fetch company's tests separately (avoids PostgREST embedded join 400 errors)
+      let testQuery = supabase.from("tests").select("id, title, scheduled_date, pass_criteria, question_bank, company_id");
       if (comp?.id) {
         testQuery = testQuery.or(`created_by.eq.${user.id},company_id.eq.${comp.id}`);
       } else {
         testQuery = testQuery.eq("created_by", user.id);
       }
       const { data: compTests } = await testQuery;
+      const testMap: Record<string, any> = {};
+      (compTests ?? []).forEach((t: any) => { testMap[t.id] = t; });
       const testIds = (compTests ?? []).map((t: any) => t.id);
 
       let rows: any[] = [];
       if (testIds.length > 0) {
-        const { data, error } = await supabase
-          .from("test_attempts")
-          .select("id, student_id, test_id, total_score, scores, passed, tab_switches, auto_submitted, proctor_events, completed_at, profiles(id, name, email, usn, branch, cgpa), tests(id, title, scheduled_date, pass_criteria, question_bank, company_id)")
-          .in("test_id", testIds)
-          .order("completed_at", { ascending: false });
-        if (error) throw error;
-        rows = data ?? [];
+        const [attemptsRes, profilesRes] = await Promise.all([
+          supabase
+            .from("test_attempts")
+            .select("id, student_id, test_id, total_score, scores, passed, tab_switches, auto_submitted, proctor_events, completed_at")
+            .in("test_id", testIds)
+            .order("completed_at", { ascending: false }),
+          supabase
+            .from("profiles")
+            .select("id, name, email, usn, branch, cgpa"),
+        ]);
+        if (attemptsRes.error) throw attemptsRes.error;
+        const profileMap: Record<string, any> = {};
+        (profilesRes.data ?? []).forEach((p: any) => { profileMap[p.id] = p; });
+        rows = (attemptsRes.data ?? []).map((a: any) => ({
+          ...a,
+          profiles: profileMap[a.student_id] || null,
+          tests: testMap[a.test_id] || null,
+        }));
       }
       setReportData(rows);
 
@@ -259,35 +272,35 @@ export default function CompanyReports() {
   };
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-6 sm:space-y-8 pb-16 w-full min-w-0">
       
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-extrabold text-foreground">Recruitment Reports</h1>
-          <p className="text-sm text-muted-foreground">
-            Export evaluation metrics, candidate qualification logs & proctoring audit records for your assessments.
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between min-w-0">
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-foreground">Recruitment Reports</h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            Export evaluation metrics, candidate qualification logs &amp; proctoring audit records for your assessments.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Button onClick={exportCSV} className="h-11 px-5 rounded-xl bg-primary text-primary-foreground font-bold gap-2">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Button onClick={exportCSV} className="h-10 sm:h-11 px-4 sm:px-5 rounded-xl bg-primary text-primary-foreground font-bold gap-2 text-xs sm:text-sm">
             <Download className="h-4 w-4" /> Export CSV
           </Button>
 
-          <Button onClick={() => window.print()} variant="outline" className="h-11 px-4 rounded-xl text-foreground border-border gap-2 hover:bg-muted">
+          <Button onClick={() => window.print()} variant="outline" className="h-10 sm:h-11 px-4 rounded-xl text-foreground border-border gap-2 hover:bg-muted text-xs sm:text-sm">
             <Printer className="h-4 w-4" /> Print Report
           </Button>
         </div>
       </div>
 
       {/* Report Table View */}
-      <GlassCard className="p-6 border-border">
-        <div className="mb-4 flex items-center justify-between">
+      <GlassCard className="p-4 sm:p-6 border-border w-full min-w-0">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div className="text-sm font-semibold text-foreground">
             Assessment Attempts Roster ({reportData.length} records)
           </div>
-          <Badge className="bg-purple-500/20 text-purple-400 dark:text-purple-300 border-purple-500/30 text-xs">
+          <Badge className="bg-purple-500/20 text-purple-400 dark:text-purple-300 border-purple-500/30 text-xs whitespace-nowrap">
             {company?.name || "Company Portal"}
           </Badge>
         </div>
@@ -302,18 +315,18 @@ export default function CompanyReports() {
             No test submissions found for your company assessments yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-muted-foreground">
+          <div className="w-full overflow-x-auto -mx-1 px-1">
+            <table className="w-full min-w-[920px] text-left text-xs text-muted-foreground">
               <thead className="bg-muted/50 uppercase text-muted-foreground font-semibold border-b border-border">
                 <tr>
-                  <th className="p-3">Candidate</th>
-                  <th className="p-3">Branch & CGPA</th>
-                  <th className="p-3">Assessment & Round</th>
-                  <th className="p-3">Score & Marks</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3">Proctor Summary</th>
-                  <th className="p-3">Submitted At</th>
-                  <th className="p-3 text-right">Shortlist</th>
+                  <th className="p-3 whitespace-nowrap">Candidate</th>
+                  <th className="p-3 whitespace-nowrap">Branch &amp; CGPA</th>
+                  <th className="p-3 whitespace-nowrap">Assessment &amp; Round</th>
+                  <th className="p-3 whitespace-nowrap">Score &amp; Marks</th>
+                  <th className="p-3 whitespace-nowrap">Status</th>
+                  <th className="p-3 whitespace-nowrap">Proctor Summary</th>
+                  <th className="p-3 whitespace-nowrap">Submitted At</th>
+                  <th className="p-3 text-right whitespace-nowrap">Shortlist</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border font-medium">
@@ -326,30 +339,30 @@ export default function CompanyReports() {
 
                   return (
                     <tr key={row.id} className="hover:bg-muted/40 transition-colors">
-                      <td className="p-3">
-                        <div className="font-bold text-foreground">{row.profiles?.name || row.profiles?.email}</div>
-                        <div className="text-[11px] text-muted-foreground font-mono">{row.profiles?.usn || row.profiles?.email}</div>
+                      <td className="p-3 min-w-[160px]">
+                        <div className="font-bold text-foreground whitespace-nowrap">{row.profiles?.name || row.profiles?.email || "Candidate"}</div>
+                        <div className="text-[11px] text-muted-foreground font-mono whitespace-nowrap">{row.profiles?.usn || row.profiles?.email || (row.student_id ? `ID: ${String(row.student_id).slice(0, 8)}` : "—")}</div>
                       </td>
-                      <td className="p-3">
-                        <div className="text-foreground">{row.profiles?.branch || "B.Tech"}</div>
-                        <div className="text-[11px] text-primary font-bold">CGPA: {row.profiles?.cgpa || "N/A"}</div>
+                      <td className="p-3 whitespace-nowrap">
+                        <div className="text-foreground">{row.profiles?.branch || "—"}</div>
+                        <div className="text-[11px] text-primary font-bold">CGPA: {row.profiles?.cgpa ?? "N/A"}</div>
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 min-w-[220px]">
                         <div className="font-semibold text-foreground">{row.tests?.title || "Test"}</div>
                         {row.tests?.pass_criteria?.round_name && (
-                          <Badge variant="outline" className="text-[9px] mt-0.5 px-1.5 py-0 border-primary/30 text-primary">
+                          <Badge variant="outline" className="text-[10px] mt-1 px-2 py-0.5 border-primary/30 text-primary whitespace-nowrap">
                             {row.tests.pass_criteria.round_name}
                           </Badge>
                         )}
                       </td>
-                      <td className="p-3">
+                      <td className="p-3 whitespace-nowrap">
                         <div className="flex flex-col">
                           <span className="font-bold font-mono text-foreground">{earnedMarks} / {totalMarks}</span>
                           <span className="text-[10px] text-muted-foreground font-mono">({row.total_score}%)</span>
                         </div>
                       </td>
-                      <td className="p-3">
-                        <Badge className={row.passed ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 text-[10px]" : "bg-destructive/20 text-destructive text-[10px]"}>
+                      <td className="p-3 whitespace-nowrap">
+                        <Badge className={`whitespace-nowrap text-[10px] ${row.passed ? "bg-emerald-500/20 text-emerald-600 dark:text-emerald-300" : "bg-destructive/20 text-destructive"}`}>
                           {row.passed ? "QUALIFIED" : "BELOW CUTOFF"}
                         </Badge>
                       </td>

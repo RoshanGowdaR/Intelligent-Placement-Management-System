@@ -40,7 +40,7 @@ export function GlassCard({ children, className = "", glowColor = "hsl(var(--pri
         transformStyle: "preserve-3d",
         perspective: 1200,
       }}
-      className={`relative rounded-2xl border border-border p-8 backdrop-blur-xl ${className}`}
+      className={`relative w-full min-w-0 max-w-full overflow-hidden rounded-2xl border border-border p-4 sm:p-6 md:p-8 backdrop-blur-xl ${className}`}
       initial={{ opacity: 0, y: 30 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, ease: "easeOut" }}
