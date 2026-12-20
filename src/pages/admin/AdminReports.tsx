@@ -57,6 +57,7 @@ type SortDir = "asc" | "desc";
 
 export default function AdminReports() {
   const [tests, setTests] = useState<Test[]>([]);
+  const [testsLoading, setTestsLoading] = useState(true);
   const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
   const [selectedTest, setSelectedTest] = usePersistentState<string>("ipms_reports_selected_test", "");
   const [rows, setRows] = usePersistentState<ReportRow[]>("ipms_reports_rows", []);
@@ -79,14 +80,24 @@ export default function AdminReports() {
   const [sortKey, setSortKey] = useState<SortKey>("totalScore");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
-  useEffect(() => {
+  const loadMeta = () => {
+    setTestsLoading(true);
     Promise.all([
       supabase.from("tests").select("*").order("scheduled_date", { ascending: false }),
       supabase.from("companies").select("id, name").order("name"),
-    ]).then(([tRes, cRes]) => {
-      setTests(tRes.data ?? []);
-      setCompanies(cRes.data ?? []);
-    });
+    ])
+      .then(([tRes, cRes]) => {
+        setTests(tRes.data ?? []);
+        setCompanies(cRes.data ?? []);
+      })
+      .finally(() => setTestsLoading(false));
+  };
+
+  useEffect(() => {
+    loadMeta();
+    const onRefresh = () => loadMeta();
+    window.addEventListener("ipms-refresh", onRefresh);
+    return () => window.removeEventListener("ipms-refresh", onRefresh);
   }, []);
 
   const markFalsePositive = async (testId: string, gadget: string) => {
@@ -337,13 +348,19 @@ export default function AdminReports() {
           <div className="flex items-end gap-3 flex-wrap sm:flex-nowrap">
             <div className="flex-1 min-w-[240px] space-y-2">
               <Select value={selectedTest} onValueChange={setSelectedTest}>
-                <SelectTrigger><SelectValue placeholder="Select an assessment to generate report" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder={testsLoading ? "Loading assessments..." : "Select an assessment to generate report"} /></SelectTrigger>
                 <SelectContent>
-                  {tests.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.title} — {format(new Date(t.scheduled_date), "MMM d, yyyy")}
-                    </SelectItem>
-                  ))}
+                  {testsLoading ? (
+                    <SelectItem value="__loading__" disabled>Loading assessments...</SelectItem>
+                  ) : tests.length === 0 ? (
+                    <SelectItem value="__empty__" disabled>No assessments found</SelectItem>
+                  ) : (
+                    tests.map((t) => (
+                      <SelectItem key={t.id} value={t.id}>
+                        {t.title} — {t.scheduled_date ? format(new Date(t.scheduled_date), "MMM d, yyyy") : "TBD"}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>

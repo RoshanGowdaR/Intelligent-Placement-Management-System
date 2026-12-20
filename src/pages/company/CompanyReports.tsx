@@ -5,30 +5,52 @@ import { useAuth } from "@/hooks/useAuth";
 import { GlassCard } from "@/components/3d/GlassCard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Download, Printer, Loader2, ShieldAlert, AlertTriangle, Monitor, Smartphone, CheckCircle2, UserCheck } from "lucide-react";
+import { Download, Printer, Loader2, ShieldAlert, AlertTriangle, Monitor, Smartphone, CheckCircle2, UserCheck, UserCircle, RefreshCw } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { ReportVisualizationsSection } from "@/components/reports/ReportVisualizationsSection";
+import { StudentProfileDialog } from "@/components/profile/StudentProfileDialog";
 import { getCompanyRounds, type CompanyRoundDetail } from "@/lib/companyDetails";
+
+const reportsCache: Record<string, {
+  company: any;
+  companyRounds: CompanyRoundDetail[];
+  dbRounds: any[];
+  reportData: any[];
+  shortlistedIds: string[];
+}> = {};
 
 export default function CompanyReports() {
   const { user } = useAuth();
-  const [company, setCompany] = useState<any>(null);
-  const [companyRounds, setCompanyRounds] = useState<CompanyRoundDetail[]>([]);
-  const [dbRounds, setDbRounds] = useState<any[]>([]);
-  const [reportData, setReportData] = useState<any[]>([]);
-  const [shortlistedIds, setShortlistedIds] = useState<Set<string>>(new Set());
+  const cached = user?.id ? reportsCache[user.id] : undefined;
+  const [company, setCompany] = useState<any>(cached?.company ?? null);
+  const [companyRounds, setCompanyRounds] = useState<CompanyRoundDetail[]>(cached?.companyRounds ?? []);
+  const [dbRounds, setDbRounds] = useState<any[]>(cached?.dbRounds ?? []);
+  const [reportData, setReportData] = useState<any[]>(cached?.reportData ?? []);
+  const [shortlistedIds, setShortlistedIds] = useState<Set<string>>(new Set(cached?.shortlistedIds ?? []));
   const [shortlistingId, setShortlistingId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cached);
   const [selectedAuditRow, setSelectedAuditRow] = useState<any | null>(null);
+  const [profileStudentId, setProfileStudentId] = useState<string | null>(null);
+  const [profileStudentData, setProfileStudentData] = useState<any | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
-    fetchReportData();
-  }, [user]);
-
-  const fetchReportData = async () => {
     if (!user) return;
+    if (!reportsCache[user.id]) {
+      fetchReportData();
+    }
+    const handleRefresh = () => {
+      fetchReportData(true);
+    };
+    window.addEventListener("ipms-refresh", handleRefresh);
+    return () => window.removeEventListener("ipms-refresh", handleRefresh);
+  }, [user?.id]);
+
+  const fetchReportData = async (force = false) => {
+    if (!user) return;
+    if (!force && reportsCache[user.id]) return;
     setLoading(true);
 
     try {
@@ -69,7 +91,7 @@ export default function CompanyReports() {
             .order("completed_at", { ascending: false }),
           supabase
             .from("profiles")
-            .select("id, name, email, usn, branch, cgpa"),
+            .select("id, name, email, usn, branch, cgpa, skills, resume_url, avatar_url, headline, bio, linkedin_url, github_url, portfolio_url, year_of_passing"),
         ]);
         if (attemptsRes.error) throw attemptsRes.error;
         const profileMap: Record<string, any> = {};
@@ -115,6 +137,14 @@ export default function CompanyReports() {
         }
       }
       setShortlistedIds(shortlisted);
+      const nextRounds = comp?.id ? getCompanyRounds(comp, loadedDbRounds) : [];
+      reportsCache[user.id] = {
+        company: comp,
+        companyRounds: nextRounds,
+        dbRounds: loadedDbRounds,
+        reportData: rows,
+        shortlistedIds: Array.from(shortlisted),
+      };
     } catch (err: any) {
       console.error("Error fetching report data:", err);
       toast.error("Failed to load recruitment report");
@@ -211,6 +241,9 @@ export default function CompanyReports() {
       setShortlistedIds((prev) => {
         const next = new Set(prev);
         next.add(key);
+        if (user?.id && reportsCache[user.id]) {
+          reportsCache[user.id].shortlistedIds = Array.from(next);
+        }
         return next;
       });
 
@@ -251,7 +284,7 @@ export default function CompanyReports() {
         `"${r.profiles?.branch || ""}"`,
         `"${r.profiles?.cgpa || ""}"`,
         `"${r.tests?.title || ""}"`,
-        `"${r.tests?.round_name || `Round ${r.tests?.round_number || 1}`}"`,
+        `"${r.tests?.pass_criteria?.round_name || r.tests?.round_name || `Round ${r.tests?.pass_criteria?.round_number || r.tests?.round_number || 1}`}"`,
         `"${earnedMarks} / ${totalMarks}"`,
         r.total_score,
         r.passed ? "QUALIFIED" : "BELOW_CUTOFF",
@@ -284,6 +317,15 @@ export default function CompanyReports() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <Button
+            onClick={() => fetchReportData(true)}
+            disabled={loading}
+            variant="outline"
+            className="h-10 sm:h-11 px-4 rounded-xl text-foreground border-border gap-2 hover:bg-muted text-xs sm:text-sm"
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+
           <Button onClick={exportCSV} className="h-10 sm:h-11 px-4 sm:px-5 rounded-xl bg-primary text-primary-foreground font-bold gap-2 text-xs sm:text-sm">
             <Download className="h-4 w-4" /> Export CSV
           </Button>
@@ -316,7 +358,7 @@ export default function CompanyReports() {
           </div>
         ) : (
           <div className="w-full overflow-x-auto -mx-1 px-1">
-            <table className="w-full min-w-[920px] text-left text-xs text-muted-foreground">
+            <table className="w-full min-w-[1040px] text-left text-xs text-muted-foreground">
               <thead className="bg-muted/50 uppercase text-muted-foreground font-semibold border-b border-border">
                 <tr>
                   <th className="p-3 whitespace-nowrap">Candidate</th>
@@ -326,6 +368,7 @@ export default function CompanyReports() {
                   <th className="p-3 whitespace-nowrap">Status</th>
                   <th className="p-3 whitespace-nowrap">Proctor Summary</th>
                   <th className="p-3 whitespace-nowrap">Submitted At</th>
+                  <th className="p-3 whitespace-nowrap">Profile</th>
                   <th className="p-3 text-right whitespace-nowrap">Shortlist</th>
                 </tr>
               </thead>
@@ -405,6 +448,21 @@ export default function CompanyReports() {
                       </td>
                       <td className="p-3 text-muted-foreground whitespace-nowrap">
                         {row.completed_at ? new Date(row.completed_at).toLocaleDateString() : "-"}
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-2.5 text-xs font-semibold gap-1.5 rounded-lg"
+                          onClick={() => {
+                            const sid = row.student_id || row.profiles?.id || null;
+                            setProfileStudentId(sid);
+                            setProfileStudentData(row.profiles || (sid ? { id: sid } : null));
+                            setProfileOpen(true);
+                          }}
+                        >
+                          <UserCircle className="h-3.5 w-3.5 text-primary" /> View Profile
+                        </Button>
                       </td>
                       <td className="p-3 text-right whitespace-nowrap">
                         {(() => {
@@ -606,6 +664,13 @@ export default function CompanyReports() {
           )}
         </DialogContent>
       </Dialog>
+
+      <StudentProfileDialog
+        studentId={profileStudentId}
+        initialData={profileStudentData}
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+      />
 
     </div>
   );

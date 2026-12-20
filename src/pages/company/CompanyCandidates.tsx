@@ -24,14 +24,21 @@ import {
 import { toast } from "sonner";
 import { StudentProfileDialog } from "@/components/profile/StudentProfileDialog";
 
+const candidatesCache: Record<string, {
+  candidates: any[];
+  eligibleRoster: any[];
+  companyData: any;
+}> = {};
+
 export default function CompanyCandidates() {
   const { user } = useAuth();
+  const cached = user?.id ? candidatesCache[user.id] : undefined;
   const [activeTab, setActiveTab] = useState("registered");
-  const [candidates, setCandidates] = useState<any[]>([]);
-  const [eligibleRoster, setEligibleRoster] = useState<any[]>([]);
+  const [candidates, setCandidates] = useState<any[]>(cached?.candidates ?? []);
+  const [eligibleRoster, setEligibleRoster] = useState<any[]>(cached?.eligibleRoster ?? []);
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [companyData, setCompanyData] = useState<any>(null);
+  const [loading, setLoading] = useState(!cached);
+  const [companyData, setCompanyData] = useState<any>(cached?.companyData ?? null);
 
   // Profile View State
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
@@ -49,8 +56,14 @@ export default function CompanyCandidates() {
   const [schedulingInterview, setSchedulingInterview] = useState(false);
 
   useEffect(() => {
-    fetchCandidates();
-  }, [user]);
+    if (!user) return;
+    if (!candidatesCache[user.id]) {
+      fetchCandidates();
+    }
+    const onRefresh = () => fetchCandidates(true);
+    window.addEventListener("ipms-refresh", onRefresh);
+    return () => window.removeEventListener("ipms-refresh", onRefresh);
+  }, [user?.id]);
 
   const handleOpenInterview = (candidate: any) => {
     setInterviewCandidate(candidate);
@@ -83,8 +96,9 @@ export default function CompanyCandidates() {
     }
   };
 
-  const fetchCandidates = async () => {
+  const fetchCandidates = async (force = false) => {
     if (!user) return;
+    if (!force && candidatesCache[user.id]) return;
     setLoading(true);
 
     try {
@@ -129,8 +143,18 @@ export default function CompanyCandidates() {
           tests: testMap[a.test_id] || null,
         }));
         setCandidates(merged);
+        candidatesCache[user.id] = {
+          candidates: merged,
+          eligibleRoster: profilesData ?? [],
+          companyData: comp ?? null,
+        };
       } else {
         setCandidates([]);
+        candidatesCache[user.id] = {
+          candidates: [],
+          eligibleRoster: profilesData ?? [],
+          companyData: comp ?? null,
+        };
       }
     } catch (err: any) {
       console.error("Error fetching candidates:", err);

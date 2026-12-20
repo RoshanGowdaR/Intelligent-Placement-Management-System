@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchCompanyForUser } from "@/lib/companyLookup";
 import type { Database } from "@/integrations/supabase/types";
@@ -7,7 +7,7 @@ import type { Database } from "@/integrations/supabase/types";
 type AppRole = Database["public"]["Enums"]["app_role"];
 
 interface Props {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   requiredRole?: AppRole;
 }
 
@@ -16,6 +16,7 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
   const location = useLocation();
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const checkedOnboardingKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     async function checkCompanyOnboarding() {
@@ -24,10 +25,16 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
         return;
       }
 
-      // If already on /company/onboarding, allow access directly
+      // If already on /company/onboarding, allow access directly without blocking
       if (location.pathname === "/company/onboarding") {
         setOnboardingChecked(true);
         setNeedsOnboarding(false);
+        return;
+      }
+
+      // Check onboarding once per session/user (never re-check or flash spinner on sidebar navigation)
+      const checkKey = `${user.id}:${role}`;
+      if (checkedOnboardingKeyRef.current === checkKey && onboardingChecked && !needsOnboarding) {
         return;
       }
 
@@ -48,6 +55,7 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
           setNeedsOnboarding(true);
         } else {
           setNeedsOnboarding(false);
+          checkedOnboardingKeyRef.current = checkKey;
         }
       } catch (err) {
         console.warn("Onboarding verification check:", err);
@@ -59,7 +67,7 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
     if (!loading && user) {
       checkCompanyOnboarding();
     }
-  }, [user, role, loading, location.pathname]);
+  }, [user?.id, role, loading, location.pathname, onboardingChecked, needsOnboarding]);
 
   if (loading || (role === "company" && !onboardingChecked)) {
     return (
@@ -79,5 +87,5 @@ export function ProtectedRoute({ children, requiredRole }: Props) {
     return <Navigate to="/company/onboarding" replace />;
   }
 
-  return <>{children}</>;
+  return children ? <>{children}</> : <Outlet />;
 }

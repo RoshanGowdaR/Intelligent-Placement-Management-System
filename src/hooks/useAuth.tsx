@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { getAuthRedirects } from "@/lib/authRedirects";
@@ -306,9 +306,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<AppRole | null>(null);
   const [loading, setLoading] = useState(true);
+  const resolvedUserIdRef = useRef<string | null>(null);
 
   const fetchRole = async (userId: string, userEmail?: string): Promise<AppRole | null> => {
     const resolved = await resolveUserRole(userId, userEmail);
+    resolvedUserIdRef.current = userId;
     setRole(resolved);
     return resolved;
   };
@@ -357,16 +359,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      setSession((prev) => (prev?.access_token === session?.access_token ? prev : session));
+      setUser((prev) => (prev?.id === session?.user?.id ? prev : (session?.user ?? null)));
       if (session?.user) {
-        // Resolve role in background without unmounting active test/form views
-        fetchRole(session.user.id, session.user.email).catch((err) => {
-          console.warn("Background fetchRole notice:", err);
-        });
+        // Avoid background role churn / UI refreshes on tab switch token refreshes
+        const sameUserAlreadyResolved =
+          resolvedUserIdRef.current === session.user.id &&
+          (event === "TOKEN_REFRESHED" || event === "INITIAL_SESSION" || event === "USER_UPDATED" || event === "SIGNED_IN");
+
+        if (!sameUserAlreadyResolved) {
+          fetchRole(session.user.id, session.user.email).catch((err) => {
+            console.warn("Background fetchRole notice:", err);
+          });
+        }
         sessionStorage.setItem("student_session_active", "true");
       } else {
+        resolvedUserIdRef.current = null;
         setRole(null);
       }
     });

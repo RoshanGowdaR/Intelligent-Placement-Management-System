@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link, Outlet } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminSessionTimeout, getAdminResumeRoute, clearAdminResumeRoute } from "@/hooks/useSessionTimeout";
 import { NavLink } from "@/components/NavLink";
@@ -18,7 +19,7 @@ import {
 import {
   LayoutDashboard, Building2, FileText, Users, BarChart3, ClipboardList,
   GraduationCap, CalendarDays, Trophy, UserCircle, LogOut, Menu, Shield, GitBranch,
-  Search, Sparkles, Settings, HelpCircle, ChevronDown, Bell, CheckCircle2, Lock, Bot, Megaphone,
+  Search, Sparkles, Settings, HelpCircle, ChevronDown, Bell, CheckCircle2, Lock, Bot, Megaphone, RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { NotificationCenter } from "@/components/NotificationCenter";
@@ -131,11 +132,12 @@ function AppSidebar({ role }: { role: "admin" | "company" | "student" | null }) 
   );
 }
 
-export function DashboardLayout({ children }: { children: ReactNode }) {
+export function DashboardLayout({ children }: { children?: ReactNode }) {
   const { role, signOut, user } = useAuth();
   const isAdmin = role === "admin";
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
 
   const [forceResetOpen, setForceResetOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -144,6 +146,17 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
+  const [pageRefreshKey, setPageRefreshKey] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  const handleManualRefresh = () => {
+    setIsRefreshing(true);
+    queryClient.invalidateQueries();
+    window.dispatchEvent(new CustomEvent("ipms-refresh"));
+    setPageRefreshKey((k) => k + 1);
+    toast.success("Page data refreshed");
+    window.setTimeout(() => setIsRefreshing(false), 600);
+  };
 
   useAdminSessionTimeout();
 
@@ -214,14 +227,14 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
   return (
     <SidebarProvider>
-      <div className="relative flex min-h-screen w-full max-w-full overflow-x-hidden bg-background">
+      <div className="relative flex h-screen h-[100dvh] w-full max-w-full overflow-hidden bg-background">
         <AnimatedBackground />
         <AppSidebar role={role as any} />
         
-        <div className="relative z-10 flex flex-1 flex-col min-w-0 max-w-full overflow-x-hidden">
+        <div className="relative z-10 flex h-full min-h-0 flex-1 flex-col min-w-0 max-w-full overflow-hidden">
           
-          {/* Top Navbar Header matching Zidio */}
-          <header className="flex h-16 items-center justify-between border-b border-border/40 bg-card/80 px-3 sm:px-4 md:px-6 shadow-[0_1px_3px_rgba(0,0,0,0.02)] backdrop-blur-3xl gap-2 sm:gap-4 min-w-0">
+          {/* Top Navbar Header (pinned at top while only main scrolls) */}
+          <header className="shrink-0 z-20 flex h-16 items-center justify-between border-b border-border/40 bg-card/85 px-3 sm:px-4 md:px-6 shadow-[0_1px_3px_rgba(0,0,0,0.02)] backdrop-blur-3xl gap-2 sm:gap-4 min-w-0">
             
             {/* Left: Sidebar trigger + Brand & Breadcrumb */}
             <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
@@ -257,7 +270,16 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             </div>
 
             {/* Right: Actions & User Pill */}
-            <div className="flex items-center gap-2 md:gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleManualRefresh}
+                className="h-8 w-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+                title="Refresh current page"
+                aria-label="Refresh current page"
+              >
+                <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin text-primary" : ""}`} />
+              </button>
               <ThemeToggle />
               <NotificationCenter />
 
@@ -302,7 +324,9 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             </div>
           </header>
 
-          <main className="flex-1 min-w-0 w-full overflow-x-hidden overflow-y-auto p-3 sm:p-5 md:p-6 lg:p-8">{children}</main>
+          <main className="flex-1 min-h-0 min-w-0 w-full overflow-x-hidden overflow-y-auto p-3 sm:p-5 md:p-6 lg:p-8">
+            {children ? children : <Outlet key={`${location.pathname}:${pageRefreshKey}`} />}
+          </main>
           {/* Floating AI Mentors: Hidden on /dashboard/tests so students cannot cheat */}
           {role === "student" && !location.pathname.includes("/tests") && <StudentAIAssistant />}
           {role === "admin" && <AdminAIAssistant />}

@@ -82,44 +82,50 @@ const App = () => (
               {/* Company Registration Forum (Open / Invites) */}
               <Route path="/company/register" element={<CompanyRegister />} />
 
-              {/* Admin routes */}
-              <Route path="/admin" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminDashboard /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/ai" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><PlacementAIChat forcedRole="admin" /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/companies" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminCompanies /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/tests" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminTests /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/students" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminStudents /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/analytics" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminAnalytics /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/reports" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminReports /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/leaderboard" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminLeaderboard /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/announcements" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><Announcements mode="admin" /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/notifications" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminNotifications /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/admin/settings" element={<ProtectedRoute requiredRole="admin"><DashboardLayout><AdminSettings /></DashboardLayout></ProtectedRoute>} />
+              {/* Admin routes (persistent layout — never remounts sidebar/header on navigation) */}
+              <Route element={<ProtectedRoute requiredRole="admin"><DashboardLayout /></ProtectedRoute>}>
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/ai" element={<PlacementAIChat forcedRole="admin" />} />
+                <Route path="/admin/companies" element={<AdminCompanies />} />
+                <Route path="/admin/tests" element={<AdminTests />} />
+                <Route path="/admin/students" element={<AdminStudents />} />
+                <Route path="/admin/analytics" element={<AdminAnalytics />} />
+                <Route path="/admin/reports" element={<AdminReports />} />
+                <Route path="/admin/leaderboard" element={<AdminLeaderboard />} />
+                <Route path="/admin/announcements" element={<Announcements mode="admin" />} />
+                <Route path="/admin/notifications" element={<AdminNotifications />} />
+                <Route path="/admin/settings" element={<AdminSettings />} />
+              </Route>
 
               {/* Company Recruiter routes */}
               <Route path="/company/onboarding" element={<ProtectedRoute requiredRole="company"><CompanyOnboarding /></ProtectedRoute>} />
-              <Route path="/company" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyDashboard /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/ai" element={<ProtectedRoute requiredRole="company"><DashboardLayout><PlacementAIChat forcedRole="company" /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/dashboard" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyDashboard /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/profile" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyProfile /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/rounds" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyDriveRounds /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/tests" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyTests /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/candidates" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyCandidates /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/reports" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyReports /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/company/notifications" element={<ProtectedRoute requiredRole="company"><DashboardLayout><CompanyNotifications /></DashboardLayout></ProtectedRoute>} />
+              <Route element={<ProtectedRoute requiredRole="company"><DashboardLayout /></ProtectedRoute>}>
+                <Route path="/company" element={<CompanyDashboard />} />
+                <Route path="/company/ai" element={<PlacementAIChat forcedRole="company" />} />
+                <Route path="/company/dashboard" element={<CompanyDashboard />} />
+                <Route path="/company/profile" element={<CompanyProfile />} />
+                <Route path="/company/rounds" element={<CompanyDriveRounds />} />
+                <Route path="/company/tests" element={<CompanyTests />} />
+                <Route path="/company/candidates" element={<CompanyCandidates />} />
+                <Route path="/company/reports" element={<CompanyReports />} />
+                <Route path="/company/notifications" element={<CompanyNotifications />} />
+              </Route>
 
               {/* Student routes */}
-              <Route path="/dashboard" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentDashboard /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/ai" element={<ProtectedRoute requiredRole="student"><DashboardLayout><PlacementAIChat forcedRole="student" /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/tests" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentTests /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/results" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentResults /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/schedule" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentSchedule /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/meetings" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentMeetings /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/scorecard" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentScoreCard /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/announcements" element={<ProtectedRoute requiredRole="student"><DashboardLayout><Announcements mode="student" /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/notifications" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentNotifications /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/profile" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentProfile /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/companies" element={<ProtectedRoute requiredRole="student"><DashboardLayout><StudentCompanies /></DashboardLayout></ProtectedRoute>} />
-              <Route path="/dashboard/companies/:id" element={<ProtectedRoute requiredRole="student"><DashboardLayout><CompanyDetail /></DashboardLayout></ProtectedRoute>} />
+              <Route element={<ProtectedRoute requiredRole="student"><DashboardLayout /></ProtectedRoute>}>
+                <Route path="/dashboard" element={<StudentDashboard />} />
+                <Route path="/dashboard/ai" element={<PlacementAIChat forcedRole="student" />} />
+                <Route path="/dashboard/tests" element={<StudentTests />} />
+                <Route path="/dashboard/results" element={<StudentResults />} />
+                <Route path="/dashboard/schedule" element={<StudentSchedule />} />
+                <Route path="/dashboard/meetings" element={<StudentMeetings />} />
+                <Route path="/dashboard/scorecard" element={<StudentScoreCard />} />
+                <Route path="/dashboard/announcements" element={<Announcements mode="student" />} />
+                <Route path="/dashboard/notifications" element={<StudentNotifications />} />
+                <Route path="/dashboard/profile" element={<StudentProfile />} />
+                <Route path="/dashboard/companies" element={<StudentCompanies />} />
+                <Route path="/dashboard/companies/:id" element={<CompanyDetail />} />
+              </Route>
 
               <Route path="*" element={<NotFound />} />
             </Routes>
