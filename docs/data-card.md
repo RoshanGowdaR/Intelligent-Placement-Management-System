@@ -1,5 +1,5 @@
 # 📊 Data Card: Datasets, Question Banks & Telemetry
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 

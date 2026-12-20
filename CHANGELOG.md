@@ -1,8 +1,47 @@
 # 📜 Changelog
-All notable changes to the **Intelligent Placement Management System (IPMS Elite)** are documented in this file.
+All notable changes to the **Intelligent Placement Management System (IPMS)** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [3.2.0] - 2026-11-13
+
+### Added
+- **Universal 2FA-Gated Admin Deletions (`AdminDeleteWith2FADialog.tsx`)**:
+  - Enforced TOTP two-factor authentication verification (`gowdaroshan49@gmail.com`) before destructive deletions across `AdminCompanies`, `AdminTests`, `AdminReports`, `AdminNotifications`, and invite revocation in `AdminSettings`.
+- **Recruiter & Admin Invite Lifecycle Management**:
+  - Added recruiter/admin invite management UI inside `AdminSettings.tsx` with dynamic revocation in `useAuth.tsx` (revoked invites preserve the base user account while revoking privileged role access so users can re-register cleanly).
+  - Added `admin_invite` email template support in `api/send-email.ts`.
+  - Added database migrations `20261106110000_revoke_role_enforcement_and_purge_hemanth.sql` and `20261112000000_fix_recruiter_onboarding_rls.sql` fixing 403 RLS errors on recruiter onboarding, role claiming, invite acceptance, notifications, and `audit_logs` creation.
+- **Interactive Report Visualizations & "Ask AI for More" Builder**:
+  - Added `src/components/reports/ReportVisualizationsSection.tsx` and `src/lib/reportVisualizations.ts` directly beneath filtered candidate tables in `AdminReports.tsx` and `CompanyReports.tsx`.
+  - Offers 7 selectable Recharts visualizations (`pass_fail`, `score_bins`, `branch_perf`, `candidate_scores`, `proctor_integrity`, `cgpa_vs_score`, `attempt_outcomes`) plus natural-language **"Ask AI for More"** custom charts with `buildFallbackCustomChart` and `parseOrFallbackAIChartSpec`.
+  - Added `src/test/ReportVisualizations.test.ts` (4 tests).
+- **Hardened Multi-Tier AI Proctoring (`src/lib/proctorDetection.ts`)**:
+  - Added `@tensorflow-models/blazeface` (`maxFaces: 10, scoreThreshold: 0.20`), COCO-SSD `mobilenet_v2` primary detector (with `lite_mobilenet_v2` fallback), and native `FaceDetector` cross-verification.
+  - Added strict confidence floors (`>= 0.50` for `cell phone`, `>= 0.68` for `laptop`/`tablet`/`tv`/`book`), bounding-box geometry plausibility filtering (`isPlausibleDeviceBox`), 2-frame debounce (`consecutive_frames: 2`), and state-transition alerting so violations flag once per sighting and stop when cleared.
+  - Expanded `src/test/ProctorEval.test.ts` to 7 tests.
+- **Malnad College of Engineering Branding & Team Gallery**:
+  - Added real team portraits in `public/team/` (`roshan-gowda.jpg`, `hemanth-gowda.jpg`, `druthika-yb.jpg`, `disha-n-jain.jpg`) and removed obstructing initials overlays in `LandingTeam.tsx`.
+  - Updated `LandingHero.tsx` with the Malnad College of Engineering grand entrance photo (`public/mce-entrance.jpg`) and MCE crest (`public/mce.png`).
+  - Upgraded `Login.tsx` into a split desktop showcase / mobile banner featuring MCE campus imagery and institutional details.
+
+### Changed
+- **Unified Company Lookup Helper (`src/lib/companyLookup.ts`)**:
+  - Replaced fragile `.single()` queries with `fetchCompanyForUser` (latest row by `user_id`, falling back to email) across recruiter pages to prevent PostgREST `PGRST116` errors.
+- **Brand Standardization**:
+  - Removed "ELITE" badges and text across `DashboardLayout.tsx`, `index.html`, `src/index.css`, `LandingNav.tsx`, and `LandingFooter.tsx`; standardized on **IPMS**.
+
+### Fixed
+- Fixed `AdminDeleteWith2FADialog is not defined` runtime crash on `AdminReports.tsx`, `AdminTests.tsx`, and `AdminNotifications.tsx`, plus `AdminAnalytics.tsx` `category` 400 error.
+- Fixed `AdminTests.tsx` horizontal table overflow, pill/badge vertical wrapping, and bottom clearance (`pb-24`) for the floating Admin AI pill.
+- Removed nonexistent top-level `round_number` and `round_name` fields from `tests` payloads in `AdminTests.tsx` and `CompanyTests.tsx` (stored inside `pass_criteria`).
+- Updated `useAuditLog.ts` to recognize `PGRST205` / `"Could not find"` responses and persist `ipms_audit_logs_disabled` in `sessionStorage` to stop repeated `404`s.
+- Deferred Supabase Realtime subscription in `NotificationCenter.tsx` by 200ms and keyed `useEffect` to `user?.id` to prevent premature WebSocket teardown.
+- Fixed Proctor Summary and Branch pill wrapping (`whitespace-nowrap`) and Admin AI button overlap in `AdminReports.tsx`, `CompanyReports.tsx`, and `ReportVisualizationsSection.tsx`.
+- Fixed missing imports in `StudentAIAssistant.tsx`, `StudentDashboard.tsx`, `CompanyRegister.tsx`, and `PlacementAIChat.tsx`.
+
+---
 
 ## [3.1.0] - 2026-10-23
 

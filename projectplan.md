@@ -1,4 +1,4 @@
-# 📋 Project Plan & Roadmap (IPMS Elite)
+# 📋 Project Plan & Roadmap (IPMS)
 
 ## Current Version: v3.6 Production Ready
 

@@ -1,10 +1,10 @@
 # 🚀 Production Deployment & Operations Guide
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Overview
-This guide provides step-by-step procedures for deploying **IPMS Elite** to production environments using Vercel Cloud Edge, Docker containerization, or private institutional infrastructure.
+This guide provides step-by-step procedures for deploying **IPMS** to production environments using Vercel Cloud Edge, Docker containerization, or private institutional infrastructure.
 
 ---
 
@@ -47,14 +47,14 @@ Deploy the pre-configured multi-stage production Docker container on AWS ECS, GC
 
 ```bash
 # 1. Build the production Docker image
-docker build -t ipms-elite:latest .
+docker build -t ipms:latest .
 
 # 2. Run the container on port 80
 docker run -d \
   -p 8080:80 \
   --restart unless-stopped \
   --name ipms-production \
-  ipms-elite:latest
+  ipms:latest
 
 # 3. Verify container health
 curl -I http://localhost:8080

@@ -1,35 +1,40 @@
 # 🎴 Model Card: IPMS AI Intelligence Engines
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Model Details
-- **System**: Intelligent Placement Management System (IPMS Elite v3.0)
+- **System**: Intelligent Placement Management System (IPMS v3.2)
 - **Primary AI Models**:
-  1. **TensorFlow.js COCO-SSD (v2.2.3)**: Real-time client-side computer vision object detection for exam proctoring.
-  2. **Google Gemini 2.5 Flash & Groq Llama 3**: Large language models for assessment question generation and Placement Oracle database telemetry assistant.
-- **Organization**: IPMS Core AI & Engineering Team
-- **Model Card Version**: 1.0.0
-- **Date**: October 2026
+  1. **TensorFlow.js COCO-SSD (`@tensorflow-models/coco-ssd` v2.2.3, `mobilenet_v2` primary / `lite_mobilenet_v2` fallback)**: Real-time client-side object detection for prohibited gadgets and people during exam proctoring.
+  2. **TensorFlow.js BlazeFace (`@tensorflow-models/blazeface` v0.1.0)**: Multi-face count verification and facial-landmark gaze estimation (with optional browser native `FaceDetector` cross-check).
+  3. **Google Gemini 2.5 Flash & Groq Llama 3**: Large language models for assessment question generation, Placement Oracle database telemetry assistant, and custom report visualization specs (`ReportVisualizationsSection.tsx`).
+- **Organization**: IPMS Core AI & Engineering Team — Malnad College of Engineering, Hassan
+- **Model Card Version**: 2.0.0
+- **Date**: December 2026
 
 ---
 
 ## 1. Model 1: TensorFlow.js COCO-SSD (Proctoring Vision Engine)
 
 ### 1.1 Overview & Architecture
-- **Model Type**: Single Shot MultiBox Detector (SSD) with MobileNetV2 backbone.
+- **Model Type**: Multi-tier browser pipeline combining COCO-SSD (`mobilenet_v2` primary, `lite_mobilenet_v2` fallback), BlazeFace (`maxFaces: 10, scoreThreshold: 0.20`), and native `FaceDetector` (when supported).
 - **Execution Runtime**: 100% Client-side WebAssembly / WebGL via `@tensorflow/tfjs` in user's browser.
-- **Input**: 640x480 / 1280x720 RGB live webcam video frames.
-- **Output**: Array of detected objects with bounding boxes `[x, y, width, height]`, class names, and confidence scores `[0.0 - 1.0]`.
+- **Input**: Live webcam video frames from `<video>` element in RAM.
+- **Output**: Bounding boxes `[x, y, width, height]`, class names, confidence scores `[0.0 - 1.0]`, and face landmark yaw/pitch offsets.
 
-### 1.2 Intended Use
-- **Primary Task**: Detect unauthorized secondary digital gadgets (smartphones, tablets, e-readers) and verify candidate presence during high-stakes campus placement assessments.
-- **Target Classes**: `cell phone`, `laptop`, `book`, `tv/monitor`, `person`.
+### 1.2 Intended Use & False-Positive Filtering (`src/lib/proctorDetection.ts`)
+- **Primary Task**: Detect unauthorized secondary digital gadgets, multiple people, and gaze away during campus placement assessments.
+- **Target Classes**: `cell phone`, `laptop`, `tablet`, `tv`, `book`, and `person` (`score >= 0.35`).
+- **Confidence Floors**: `>= 0.50` for `cell phone`; `>= 0.68` for `laptop`, `tablet`, `tv`, `book` (`DEFAULT_CONFIG.confidence_threshold = 0.52`).
+- **Geometric Plausibility (`isPlausibleDeviceBox`)**: Rejects boxes smaller than `4%` of frame width/height, background surfaces exceeding `55%` of frame area, and phone aspect ratios outside `0.25–4.0`.
+- **Gaze Estimation**: Flags looking away when BlazeFace eye/nose/mouth landmarks show `|yawOffset| > 0.22` (left/right) or `pitchRatio > 0.75` (down) for 2 consecutive frames.
 
-### 1.3 Performance & Benchmarks
-- **Inference Latency**: 45ms – 110ms per frame on standard laptop integrated GPUs (Intel Iris Xe, Apple M1/M2/M3, AMD Radeon).
-- **Target Confidence Threshold**: $\ge 0.65$ (65%) to minimize false positive triggers while catching hidden gadgets.
-- **Frame Sampling Frequency**: 2 FPS (every 500ms) to ensure minimal CPU/battery drain during 60-90 minute examinations.
+### 1.3 Performance & Debounce Configuration
+- **Frame Sampling Frequency**: Every `450ms` (`DEFAULT_CONFIG.detection_interval_ms`).
+- **Multi-Frame Confirmation**: `consecutive_frames: 2` (`Math.max(2, cfg.consecutive_frames || 2)`).
+- **State-Transition Reporting**: Violations are logged/flagged once when sighted and stop continuously flagging once the object leaves view.
+- **Warning Grace Window**: `warning_delay_seconds: 6`; `second_offense_action: "submit"`.
 
 ### 1.4 Limitations & Failure Modes
 - **Extreme Low-Light Conditions**: Poor ambient lighting (< 50 lux) degrades detection accuracy for dark-colored mobile phones.
@@ -49,6 +54,7 @@
 ### 2.2 Intended Use
 1. **Automated Assessment Question Generation**: Generates 4-option MCQs across Quantitative Aptitude, Logical Reasoning, and Technical topics (DSA, Systems, Web Development).
 2. **Placement Oracle AI Assistant**: Answers natural language queries regarding university placement statistics, student eligibility, test performance, and cheating integrity audits.
+3. **Report Visualization Spec Builder ("Ask AI for More")**: Translates natural-language admin/recruiter requests into structured `CustomAIChartSpec` JSON rendered with Recharts (`bar`, `line`, `area`, `pie`, `scatter`), backed by deterministic fallback parsing (`parseOrFallbackAIChartSpec` / `buildFallbackCustomChart`).
 
 ### 2.3 Evaluation & Safety
 - **Strict Schema Adherence**: Output prompts enforce valid JSON syntax (`type: "mcq"`, `options: string[4]`, `correct_answer: string`).

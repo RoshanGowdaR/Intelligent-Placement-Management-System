@@ -1,5 +1,5 @@
 # 📈 System Evaluation, Benchmarks & Metrics
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 

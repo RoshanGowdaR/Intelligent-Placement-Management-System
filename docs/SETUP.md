@@ -1,10 +1,10 @@
 # 💻 Local Development Setup & Environment Guide
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Prerequisites Checklist
-Before configuring IPMS Elite locally, ensure you have the following installed:
+Before configuring IPMS locally, ensure you have the following installed:
 - [x] **Node.js**: `v20.x` or higher (Active LTS recommended, e.g. Node 20.18+)
 - [x] **npm**: `v10.x` or higher
 - [x] **Git**: `v2.40+`

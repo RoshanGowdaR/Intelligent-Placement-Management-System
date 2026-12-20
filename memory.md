@@ -1,4 +1,4 @@
-# 🧠 Project Memory & Engineering Decisions (IPMS Elite)
+# 🧠 Project Memory & Engineering Decisions (IPMS)
 
 This file documents core architecture decisions, database migration guides, API integration constraints, and operational guidelines for the **Intelligent Placement Management System**.
 

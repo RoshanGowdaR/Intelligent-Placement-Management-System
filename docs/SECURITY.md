@@ -1,16 +1,16 @@
 # 🔒 Security Policy & Vulnerability Reporting
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Security Overview
-IPMS Elite handles sensitive student academic records, corporate hiring requirements, and live examination sessions. Security is implemented via defense-in-depth across the client, network, and database layers.
+IPMS handles sensitive student academic records, corporate hiring requirements, and live examination sessions. Security is implemented via defense-in-depth across the client, network, and database layers.
 
 ---
 
 ## 1. Vulnerability Reporting Policy
 
-We take security vulnerabilities seriously. If you discover a security vulnerability in IPMS Elite, please follow these guidelines:
+We take security vulnerabilities seriously. If you discover a security vulnerability in IPMS, please follow these guidelines:
 
 ### Private Disclosure
 - **DO NOT** open public GitHub issues for security vulnerabilities.
@@ -30,20 +30,25 @@ Every table in the PostgreSQL database is protected by Row Level Security polici
 | Table | SELECT Policy | INSERT Policy | UPDATE Policy | DELETE Policy |
 | :--- | :--- | :--- | :--- | :--- |
 | **`profiles`** | Authenticated user (`id = auth.uid()`) or Admin (`has_role('admin')`) | Self only on registration | Self only or Admin | Admin only |
-| **`companies`** | Public read (Anyone can view active recruiters) | Admin or Recruiter | Recruiter owner (`user_id = auth.uid()`) or Admin | Admin only |
+| **`companies`** | Public read (Anyone can view active recruiters) | Admin or Recruiter (`user_id = auth.uid()`) | Recruiter owner (`user_id = auth.uid()`), Admin, or matching unlinked invite | Admin or Recruiter owner |
+| **`user_roles`** | Authenticated user reads own role; Admin reads all | Admin, or invited user claiming eligible `company`/`admin` role via `company_invites` | Admin, or invited user syncing own claimed role | Admin, or user revoking own `company`/`admin` role |
+| **`company_invites`** | Admin manages all | Admin only | Admin, or invited user marking own `accepted_at` | Admin (2FA-gated) |
+| **`audit_logs`** | Admin (`has_role('admin')`) | Admin (`has_role('admin')`) | — | — |
 | **`tests`** | Public read (Anyone can view scheduled tests) | Admin or Recruiter | Test author or Admin | Admin or Test author |
 | **`test_attempts`**| Student owner (`student_id = auth.uid()`) or Admin/Recruiter | Student owner during live test | Auto-submit / Score grading | Admin only |
 | **`drive_rounds`** | Students view published rounds; Admin/Recruiter manage | Admin or Recruiter | Recruiter owner or Admin | Admin or Recruiter |
 | **`round_participants`**| Student views own status; Recruiter evaluates | Recruiter or Admin | Recruiter or Admin | Recruiter or Admin |
-| **`notifications`**| User owns notification (`user_id = auth.uid()`) | System / Admin trigger | User owns notification (mark read) | User owns notification (delete) |
+| **`notifications`**| User owns notification (`user_id = auth.uid()`) | Admin, Company (or `companies` owner), or self | User owns notification (mark read) | User owns notification (delete) |
+
+> See migrations [`20261106110000_revoke_role_enforcement_and_purge_hemanth.sql`](../supabase/migrations/20261106110000_revoke_role_enforcement_and_purge_hemanth.sql) and [`20261112000000_fix_recruiter_onboarding_rls.sql`](../supabase/migrations/20261112000000_fix_recruiter_onboarding_rls.sql) for the latest RLS definitions.
 
 ---
 
 ## 3. Privacy-Preserving Computer Vision Architecture
 
-- **No Remote Video Streaming**: Webcam video feeds captured during proctored examinations are processed **strictly in the candidate's browser RAM** using TensorFlow.js and WebGL.
-- **Zero Video Serialization**: Video frames are analyzed ephemerally and discarded immediately after inference (every 500ms). No video or audio is ever written to disk or uploaded to any server.
-- **Telemetry Only**: The only data transmitted to Supabase is discrete numeric telemetry: timestamped violation event strings (e.g., `"tab_switch"`, `"cell phone detected"`).
+- **No Remote Video Streaming**: Webcam video feeds captured during proctored examinations are processed **strictly in the candidate's browser RAM** using TensorFlow.js (`COCO-SSD` `mobilenet_v2` + `BlazeFace` + native `FaceDetector`) and WebGL.
+- **Zero Video Serialization**: Video frames are analyzed ephemerally and discarded immediately after inference (every `450ms`). No video or audio is ever written to disk or uploaded to any server.
+- **Telemetry Only**: The only data transmitted to Supabase is discrete numeric telemetry: timestamped violation event strings (e.g., `"tab_switch"`, `"Prohibited Device (Mobile Phone / Smartphone)"`).
 
 ---
 
@@ -54,7 +59,9 @@ Every table in the PostgreSQL database is protected by Row Level Security polici
 
 ---
 
-## 5. Session Security & Inactivity Protection
+## 5. Session Security, Inactivity Protection & Universal Admin 2FA
 
 - GoTrue JWT tokens are stored in secure browser storage and refreshed automatically.
 - The `useSessionTimeout` hook monitors administrative user inactivity (mouse movement, keystrokes, touch events). After 25 minutes of inactivity, a warning modal appears; at 30 minutes, the session is terminated and the user is redirected to `/login`.
+- **Universal 2FA Deletion Gate (`AdminDeleteWith2FADialog.tsx`)**: All destructive admin actions (deleting companies, tests, reports, notifications, or cancelling recruiter/admin invites) require TOTP challenge verification via Supabase MFA (`gowdaroshan49@gmail.com`).
+- **Dynamic Invite Revocation (`useAuth.tsx`)**: When an admin cancels a recruiter or admin invite in `AdminSettings.tsx`, the revoked user's privileged role access is dynamically denied while preserving their base account so they can sign up again cleanly.

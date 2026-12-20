@@ -1,6 +1,6 @@
-# 📖 Intelligent Placement Management System (IPMS Elite) — Complete Walkthrough
+# 📖 Intelligent Placement Management System (IPMS) — Complete Walkthrough
 
-Welcome to the comprehensive walkthrough guide for **IPMS Elite**. This document outlines how every user role (Student Candidate, Placement Administrator, and Visiting Recruiter) interacts with the system, along with step-by-step test instructions for every feature.
+Welcome to the comprehensive walkthrough guide for **IPMS**. This document outlines how every user role (Student Candidate, Placement Administrator, and Visiting Recruiter) interacts with the system, along with step-by-step test instructions for every feature.
 
 ---
 

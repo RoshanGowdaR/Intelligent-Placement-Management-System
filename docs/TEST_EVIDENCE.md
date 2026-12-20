@@ -1,46 +1,48 @@
 # 🧪 Test & Quality Evidence Report
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Executive Evidence Summary
 - **Test Framework**: Vitest 3.2.4 with jsdom environment
-- **Total Test Suites**: 15 / 15 Passed (100%)
-- **Total Automated Tests**: 71 / 71 Passed (100%)
-- **Static Type Safety**: TypeScript 5.8 compiler (`tsc --noEmit`) - 0 Errors
+- **Total Test Suites**: 16 / 16 Passed (100%)
+- **Total Automated Tests**: 78 / 78 Passed (100%)
+- **Static Type Check**: `npx tsc -p tsconfig.app.json --noEmit` reports 106 lines of pre-existing type diagnostics (note: root `npm run typecheck` runs `tsc --noEmit` against project references with `"files": []`, so it checks 0 source files). Modified admin/company/landing/login modules pass with 0 `TS2304` errors.
 - **Production Build**: Vite 5.4.19 - Built successfully (Exit code: 0)
 
 ---
 
 ## 1. Verifiable Test Suite Execution Output
 
-Below is the unedited terminal execution log from running the full automated test suite:
+Below is the terminal execution log from running the full automated test suite on December 20, 2026:
 
 ```
 > vite_react_shadcn_ts@0.0.0 test
-> vitest run --run
+> vitest run
 
  RUN  v3.2.4 C:/Users/gowda/OneDrive/Desktop/Intelligent Placement Management System
 
- ✓ src/test/TestScoring.test.ts (8 tests) 8ms
- ✓ src/test/EligibilityChecker.test.ts (5 tests) 10ms
- ✓ src/test/AntiCheat.test.ts (9 tests) 10ms
- ✓ src/test/AIAssistantContext.test.ts (10 tests) 11ms
- ✓ src/test/ProctorEval.test.ts (4 tests) 6ms
- ✓ src/test/Utils.test.ts (5 tests) 41ms
- ✓ src/test/PassingLogic.test.ts (4 tests) 13ms
- ✓ src/test/RoundStateMachine.test.ts (4 tests) 9ms
- ✓ src/test/ProtectedRoute.test.tsx (4 tests) 85ms
- ✓ src/test/ThemeToggle.test.tsx (2 tests) 180ms
- ✓ src/test/ResultPublish.test.ts (2 tests) 9ms
- ✓ src/test/RoundGating.test.ts (4 tests) 7ms
- ✓ src/test/example.test.ts (1 test) 6ms
- ✓ src/test/SessionTimeout.test.ts (6 tests) 10ms
- ✓ src/test/Navigation.test.tsx (3 tests) 2826ms
+ ✓ src/test/AntiCheat.test.ts (9 tests) 5ms
+ ✓ src/test/AIAssistantContext.test.ts (10 tests) 6ms
+ ✓ src/test/EligibilityChecker.test.ts (5 tests) 5ms
+ ✓ src/test/ResultPublish.test.ts (2 tests) 7ms
+ ✓ src/test/TestScoring.test.ts (8 tests) 5ms
+ ✓ src/test/ReportVisualizations.test.ts (4 tests) 10ms
+ ✓ src/test/Utils.test.ts (5 tests) 12ms
+ ✓ src/test/PassingLogic.test.ts (4 tests) 9ms
+ ✓ src/test/ThemeToggle.test.tsx (2 tests) 116ms
+ ✓ src/test/ProtectedRoute.test.tsx (4 tests) 61ms
+ ✓ src/test/SessionTimeout.test.ts (6 tests) 5ms
+ ✓ src/test/ProctorEval.test.ts (7 tests) 7ms
+ ✓ src/test/example.test.ts (1 test) 3ms
+ ✓ src/test/RoundGating.test.ts (4 tests) 4ms
+ ✓ src/test/RoundStateMachine.test.ts (4 tests) 5ms
+ ✓ src/test/Navigation.test.tsx (3 tests) 5055ms
+   ✓ Navigation & Routing > should render the landing page at root route  5052ms
 
- Test Files  15 passed (15)
-      Tests  71 passed (71)
-   Duration  11.00s (transform 1.47s, setup 9.28s, collect 8.21s, tests 3.23s, environment 62.95s, prepare 6.17s)
+ Test Files  16 passed (16)
+      Tests  78 passed (78)
+   Duration  17.84s (transform 1.31s, setup 13.53s, collect 8.90s, tests 5.31s, environment 70.98s, prepare 9.50s)
 ```
 
 ---
@@ -53,7 +55,8 @@ Below is the unedited terminal execution log from running the full automated tes
 | [`src/test/AIAssistantContext.test.ts`](../src/test/AIAssistantContext.test.ts) | 10 | Proctor score formula ($S=100-15T-40G$), status labeling, candidate eligibility matching, chart payload schemas. | **PASS** |
 | [`src/test/EligibilityChecker.test.ts`](../src/test/EligibilityChecker.test.ts) | 5 | Minimum CGPA cutoffs, maximum backlog gates, approved branch filtering. | **PASS** |
 | [`src/test/PassingLogic.test.ts`](../src/test/PassingLogic.test.ts) | 4 | `cutoff_score`, `top_n`, `top_percent`, and manual recruitment logic. | **PASS** |
-| [`src/test/ProctorEval.test.ts`](../src/test/ProctorEval.test.ts) | 4 | Clean baseline tests (100%), minor warnings (70-85%), cellphone detection (45%), auto-submit penalty ($\le 20$). | **PASS** |
+| [`src/test/ProctorEval.test.ts`](../src/test/ProctorEval.test.ts) | 7 | Proctor scoring penalties plus `findProhibitedGadget` / `isPlausibleDeviceBox` confidence floors, aspect ratio filtering, and size rejection rules. | **PASS** |
+| [`src/test/ReportVisualizations.test.ts`](../src/test/ReportVisualizations.test.ts) | 4 | Report aggregation metrics, score bands, branch performance, and `buildFallbackCustomChart` / `parseOrFallbackAIChartSpec`. | **PASS** |
 | [`src/test/ProtectedRoute.test.tsx`](../src/test/ProtectedRoute.test.tsx) | 4 | Unauthenticated login redirects, role access gates (`student`, `admin`, `company`), loading spinner states. | **PASS** |
 | [`src/test/ResultPublish.test.ts`](../src/test/ResultPublish.test.ts) | 2 | Result publication state updates, participant qualification tagging. | **PASS** |
 | [`src/test/RoundGating.test.ts`](../src/test/RoundGating.test.ts) | 4 | Strict gating: prevents disqualified/absent candidates from accessing advanced rounds. | **PASS** |
@@ -84,19 +87,19 @@ Command: `npm run test:backend`
 
 ## 4. TypeScript & Production Build Verification
 
-### Static Typecheck (`npm run typecheck`)
-- Command: `tsc --noEmit`
-- Result: **Zero errors (Exit Code: 0)**
+### Static Typecheck (`npx tsc -p tsconfig.app.json --noEmit`)
+- Root `tsconfig.json` uses project references (`"files": []`), so `npm run typecheck` (`tsc --noEmit`) exits `0` without checking app files.
+- Running `npx tsc -p tsconfig.app.json --noEmit` directly currently outputs **106 lines** of pre-existing type diagnostics (exit code `1`).
 
 ### Production Vite Build (`npm run build`)
 - Command: `vite build`
-- Modules Transformed: **5,206 modules**
+- Modules Transformed: **5,215 modules**
 - Output:
   ```
-  dist/index.html                     1.54 kB │ gzip:     0.57 kB
-  dist/assets/index-CY5GbuRL.css    122.59 kB │ gzip:    19.50 kB
-  dist/assets/index-CXzdDjY1.js   4,494.55 kB │ gzip: 1,035.62 kB
-  ✓ built in 27.21s
+  dist/index.html                     1.52 kB │ gzip:     0.56 kB
+  dist/assets/index-BL__Hs8w.css    128.24 kB │ gzip:    20.07 kB
+  dist/assets/index-DZiXsLkY.js   4,645.34 kB │ gzip: 1,071.32 kB
+  ✓ built in 31.43s
   ```
 - Result: **Build Succeeded (Exit Code: 0)**
 

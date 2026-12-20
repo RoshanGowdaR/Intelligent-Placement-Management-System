@@ -1,5 +1,5 @@
 # 🕵️ Exploratory Testing & Bug Investigation Report
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 

@@ -1,9 +1,9 @@
-# 🎓 Intelligent Placement Management System (IPMS Elite v3.1)
+# 🎓 Intelligent Placement Management System (IPMS v3.2)
 
-> **Enterprise-Grade Autonomous Campus Placement, AI Anti-Cheat Proctoring & Recruitment Intelligence Ecosystem**
+> **Autonomous Campus Placement, AI Anti-Cheat Proctoring & Recruitment Intelligence Ecosystem — Malnad College of Engineering, Hassan**
 
 [![CI Status](https://img.shields.io/badge/CI-Passing-brightgreen?style=for-the-badge&logo=github-actions)](https://github.com/RoshanGowdaR/Intelligent-Placement-Management-System/actions)
-[![Tests](https://img.shields.io/badge/Tests-71%20Passed-brightgreen?style=for-the-badge&logo=vitest)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Tests-78%20Passed-brightgreen?style=for-the-badge&logo=vitest)](https://vitest.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![React 18](https://img.shields.io/badge/React-18.3-61DAFB?style=for-the-badge&logo=react)](https://reactjs.org/)
 [![Supabase](https://img.shields.io/badge/Database-Supabase%20Postgres-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
@@ -35,8 +35,10 @@
 
 Traditional university campus placements rely heavily on unverified spreadsheets, fragmented messaging apps, and unsupervised online exams vulnerable to rampant cheating.
 
-**IPMS Elite** transforms campus recruitment into an autonomous, forensic-grade, AI-orchestrated platform:
-- **Zero-Trust Proctoring**: Client-side computer vision (TensorFlow.js COCO-SSD) detects digital gadgets and unauthorized devices in real time with zero video upload or privacy compromise.
+**IPMS** transforms campus recruitment into an autonomous, forensic-grade, AI-orchestrated platform:
+- **Zero-Trust Proctoring**: Client-side computer vision (`@tensorflow-models/coco-ssd` with `mobilenet_v2` primary + `@tensorflow-models/blazeface` + native `FaceDetector`) detects prohibited gadgets, multiple people, and gaze away in real time with strict confidence floors, geometric bounding-box checks, and zero video upload.
+- **Universal Admin 2FA Protection**: Destructive admin operations (deleting companies, tests, reports, notifications, or cancelling recruiter/admin invites) require TOTP 2FA verification via `AdminDeleteWith2FADialog` bound to `gowdaroshan49@gmail.com`.
+- **Interactive Report Visualizations & Ask AI Builder**: Admins and recruiters can generate 7 built-in Recharts visualizations directly below any filtered report, plus describe custom charts via **"Ask AI for More"** (`ReportVisualizationsSection.tsx` / `reportVisualizations.ts`).
 - **Automated Sequential Drive Gating**: Dynamically enforces recruitment rounds (Round 1 &rarr; Round 2 &rarr; Round 3) using customizable passing logic (`cutoff_score`, `top_n`, `top_percent`).
 - **Placement AI Oracle**: A live database intelligence engine (Google Gemini 2.5 Flash / Groq) that synthesizes institutional telemetry into interactive Recharts bar charts, KPI cards, and forensic audit logs.
 - **Strict Storage Quotas**: Prevents server blowouts by enforcing document quotas (Resume $\le 1$ MB, Certificates $\le 800$ KB, Avatars $\le 500$ KB) designed for university free-tier constraints.
@@ -74,9 +76,9 @@ flowchart TD
     end
 
     subgraph Vision["Client-Side Computer Vision Engine"]
-        TF["TensorFlow.js COCO-SSD"]
+        TF["TensorFlow.js COCO-SSD (mobilenet_v2)\n+ BlazeFace + Native FaceDetector"]
         Webcam["Webcam Video Stream\n(Ephemeral in RAM)"]
-        GadgetAlert["Universal Gadget & Phone Alarms"]
+        GadgetAlert["Debounced Gadget, Multi-Person\n& Gaze Alerts"]
         Webcam --> TF --> GadgetAlert
     end
 
@@ -132,9 +134,9 @@ npm run dev
 ### Verified Development Scripts
 ```bash
 npm run dev           # Start Vite local HMR server (http://localhost:5173)
-npm run typecheck     # Verify 0 TypeScript errors (tsc --noEmit)
+npm run typecheck     # Run root tsconfig check (app config: npx tsc -p tsconfig.app.json --noEmit)
 npm run lint          # Run ESLint across codebase
-npm test              # Run full Vitest suite (14 suites, 67 tests)
+npm test              # Run full Vitest suite (16 suites, 78 tests)
 npm run test:backend  # Run backend recruitment & proctor engine tests
 npm run build         # Production bundling with Vite (dist/)
 npm run preview       # Preview production build locally
@@ -173,7 +175,9 @@ GMAIL_APP_PASSWORD="your-app-specific-password"
 | `test_attempts`| `id` (UUID) | `test_id`, `student_id` | `total_score`, `passed`, `tab_switches`, `auto_submitted`, `proctor_events`, `scores` | Students view own attempts; Admins/Companies view candidate scores. |
 | `drive_rounds` | `id` (UUID) | `company_id` &rarr; `companies` | `round_number`, `round_name`, `round_type`, `passing_logic`, `passing_value`, `auto_progress` | Students view published rounds; Companies configure pipeline. |
 | `round_participants`| `id` (UUID)| `drive_round_id`, `student_id` | `status` (`qualified`, `not_qualified`), `score`, `recruiter_notes`, `evaluated_at` | Students view own status; Companies manage evaluations. |
-| `notifications`| `id` (UUID) | `user_id` &rarr; `auth.users` | `title`, `message`, `type`, `read`, `link`, `created_at` | Users manage own notification feed. |
+| `notifications`| `id` (UUID) | `user_id` &rarr; `auth.users` | `title`, `message`, `type`, `read`, `link`, `created_at` | Users manage own notification feed; Admins & Companies can insert notifications. |
+| `company_invites`| `id` (UUID) | — | `email`, `company_name`, `token`, `accepted_at` | Admins manage/revoke invites (2FA-gated); invited users can mark their own invite accepted. |
+| `audit_logs` | `id` (UUID) | `user_id` | `action`, `entity_type`, `entity_id`, `details`, `ip_address`, `created_at` | Admins view/insert audit logs (`useAuditLog` disables calls for the session on `PGRST205`/`42P01`). |
 
 ---
 
@@ -194,13 +198,14 @@ Serverless proxy managing Groq and Google Gemini inference with zero browser key
   ```
 
 ### 2. `POST /api/send-email`
-Nodemailer SMTP proxy delivering institutional invitations and round results.
+Nodemailer SMTP proxy delivering institutional invitations (both recruiter and `admin_invite` templates) and round results.
 - **Request Body**:
   ```json
   {
     "to": "hr@google.com",
-    "subject": "Campus Recruitment Drive 2026 Invitation",
-    "html": "<h1>Welcome to IPMS Elite</h1>..."
+    "action": "admin_invite",
+    "companyName": "Placement Admin",
+    "inviteLink": "https://your-app/signup?admin_invite=..."
   }
   ```
 
@@ -208,11 +213,15 @@ Nodemailer SMTP proxy delivering institutional invitations and round results.
 
 ## 👁️ Computer Vision & Anti-Cheat Proctoring Pipeline
 
-The anti-cheat proctoring engine operates **100% client-side** using `@tensorflow/tfjs` and the `@tensorflow-models/coco-ssd` neural network:
-1. **Fullscreen & Window Focus**: Test locks into fullscreen. Exiting triggers high-priority audio alerts and increments `tab_switches`.
-2. **Cheat Threshold Auto-Submit**: Reaching 3 tab switches instantly terminates the exam with `auto_submitted = true`.
-3. **Universal Gadget Detection**: Analyzes video frames every 500ms. Identifies `cell phone`, `tablet`, or secondary screens ($\ge 65\%$ confidence) and plays instant alarms.
-4. **Proctor Integrity Score Formula**:
+The anti-cheat proctoring engine operates **100% client-side** using `@tensorflow/tfjs`, `@tensorflow-models/coco-ssd`, `@tensorflow-models/blazeface`, and native browser `FaceDetector` (when available):
+1. **Fullscreen & Window Focus**: Test locks into fullscreen via synchronous user gesture (`ProctorGateModal`). Exiting triggers high-priority audio alerts and increments `tab_switches`.
+2. **Cheat Threshold Auto-Submit**: Reaching 3 tab switches or repeating a proctoring violation (when `second_offense_action` is `"submit"`) terminates the exam with `auto_submitted = true`.
+3. **False-Positive-Hardened Gadget & Phone Detection (`src/lib/proctorDetection.ts`)**:
+   - Uses COCO-SSD `mobilenet_v2` primary (with fallback to `lite_mobilenet_v2`), sampling every `450ms` (`detection_interval_ms`).
+   - Enforces strict confidence floors (`>= 0.50` for `cell phone`, `>= 0.68` for `laptop`, `tablet`, `tv`, `book`) and bounding-box geometry checks (rejects specks `< 4%` of frame dimensions, walls/backgrounds `> 55%` frame area, and extreme phone aspect ratios outside `0.25–4.0`).
+   - Requires multi-frame confirmation (`consecutive_frames: 2`) and fires violations only on state transitions so alerts flag once per sighting and stop once the gadget leaves view.
+4. **Multi-Person & Gaze-Away Detection**: Cross-checks COCO-SSD `person` detections, BlazeFace (`maxFaces: 10, scoreThreshold: 0.20`), and native `FaceDetector`. Evaluates eye/nose/mouth yaw (`|yawOffset| > 0.22`) and pitch (`pitchRatio > 0.75`) over 2 consecutive frames.
+5. **Proctor Integrity Score Formula**:
    $$S = \max\left(0, \min\left(100, 100 - (N_{\text{tabs}} \times 15) - (G_{\text{gadget}} \times 40)\right)\right)$$
    *(If auto-submitted for cheating, $S \le 20$. Scores $\ge 85$: Clean, $60-84$: Warning, $<60$: Flagged Cheat).*
 
@@ -231,17 +240,17 @@ The Placement AI Oracle (`/admin/ai`, `/company/ai`) features an unredacted fore
 
 ## 🧪 Automated Testing & Quality Assurance
 
-IPMS Elite maintains an automated testing suite implemented with **Vitest**:
+IPMS maintains an automated testing suite implemented with **Vitest**:
 
 ```bash
-# Run all 14 test suites (67 unit and integration tests)
-npm test -- --run
+# Run all 16 test suites (78 unit and integration tests)
+npm test
 
 # Run backend services, recruitment engine, and proctor scoring tests
 npm run test:backend
 
-# Verify TypeScript type safety with 0 errors
-npm run typecheck
+# Check app TypeScript project
+npx tsc -p tsconfig.app.json --noEmit
 ```
 
 ### Test Suites Included (`src/test/`):
@@ -249,6 +258,8 @@ npm run typecheck
 - `AntiCheat.test.ts`: Tab switch counters, fullscreen departure handlers, auto-submit violation limits.
 - `EligibilityChecker.test.ts`: CGPA cutoffs, backlog restrictions, branch gating.
 - `PassingLogic.test.ts`: `cutoff_score`, `top_n`, and `top_percent` recruitment logic.
+- `ProctorEval.test.ts`: Confidence floors, bounding-box plausibility, and gadget classification rules.
+- `ReportVisualizations.test.ts`: Report chart aggregation and AI fallback chart generation.
 - `RoundStateMachine.test.ts` & `RoundGating.test.ts`: Sequential drive progression and gating rules.
 - `SessionTimeout.test.ts`: Inactivity guards and auto-logout timers.
 - `TestScoring.test.ts`: Question mark weighting and percentage grading.
@@ -261,10 +272,10 @@ Build and run IPMS in a containerized, production-ready environment:
 
 ```bash
 # 1. Build the Docker container
-docker build -t ipms-elite:latest .
+docker build -t ipms:latest .
 
 # 2. Run container on port 80
-docker run -d -p 8080:80 --name ipms-container ipms-elite:latest
+docker run -d -p 8080:80 --name ipms-container ipms:latest
 
 # Access the application at http://localhost:8080
 ```
@@ -300,8 +311,8 @@ docker run -d -p 8080:80 --name ipms-container ipms-elite:latest
 - [x] Project dependencies and `package-lock.json` committed with zero peer dependency conflicts.
 - [x] No API keys, credentials, or `.env` files committed to Git.
 - [x] Strict input validation, document size quotas, and Row Level Security (RLS) active.
-- [x] Automated test suite passing with 67 tests across 14 test suites (`npm test -- --run`).
-- [x] Zero TypeScript compilation errors (`tsc --noEmit`).
+- [x] Automated test suite passing with 78 tests across 16 test suites (`npm test`).
+- [x] Production Vite build verified (`npm run build`).
 
 ### Delivery
 - [x] GitHub Actions CI/CD workflows active (`.github/workflows/ci.yml`, `backend-test.yml`, `deploy.yml`).
@@ -317,10 +328,10 @@ docker run -d -p 8080:80 --name ipms-container ipms-elite:latest
 1. **Low-Light Webcam Proctoring**: COCO-SSD object detection accuracy decreases in ambient lighting below 50 lux.
 2. **Non-Circuital Question Banks**: Default AI question banks are optimized for CS/IT/Aptitude; core engineering questions (Mechanical/Civil) require authoring by recruiters.
 
-### Future Roadmap (v3.1 - Q1 2027)
-- [ ] **Gaze-Tracking Engine**: WebGazer.js integration to flag candidates looking away from the screen for $> 5$ seconds.
+### Future Roadmap (Q1 2027)
 - [ ] **Integrated Video Interview Rooms**: In-app WebRTC video interview rooms with automated AI transcription and sentiment scoring.
 - [ ] **Mobile Companion PWA**: Native notifications and schedule syncing on student smartphones.
+- [ ] **TypeScript Strictness Cleanup**: Resolve remaining pre-existing `tsconfig.app.json` type mismatches across student portal pages.
 
 ---
 

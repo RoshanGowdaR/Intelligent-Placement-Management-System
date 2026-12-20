@@ -1,10 +1,10 @@
 # 🗄️ Database Entity-Relationship Specification (ERD)
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Overview
-This document specifies the complete PostgreSQL 15 database schema, referential integrity rules, primary/foreign keys, indices, and Row Level Security (RLS) enforcement in IPMS Elite.
+This document specifies the complete PostgreSQL 15 database schema, referential integrity rules, primary/foreign keys, indices, and Row Level Security (RLS) enforcement in IPMS.
 
 > **Visual Diagram**: See the high-resolution vector diagram at [`docs/ERD.svg`](ERD.svg).
 

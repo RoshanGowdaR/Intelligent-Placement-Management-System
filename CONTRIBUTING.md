@@ -1,6 +1,6 @@
-# 🤝 Contributing to Intelligent Placement Management System (IPMS Elite)
+# 🤝 Contributing to Intelligent Placement Management System (IPMS)
 
-Thank you for your interest in contributing to **IPMS Elite**! We are committed to building an open, secure, and world-class AI placement and recruitment ecosystem for universities and enterprises.
+Thank you for your interest in contributing to **IPMS**! We are committed to building an open, secure, and world-class AI placement and recruitment ecosystem for universities and enterprises.
 
 Please read through these guidelines to ensure a smooth, standardized, and high-quality contribution process.
 
@@ -108,7 +108,7 @@ npm run typecheck
 # 2. Run ESLint
 npm run lint
 
-# 3. Run full automated test suite (All 67 tests must pass)
+# 3. Run full automated test suite (All 78 tests must pass)
 npm test -- --run
 
 # 4. Run backend recruitment & proctor engine tests

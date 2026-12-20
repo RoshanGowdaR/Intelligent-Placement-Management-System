@@ -1,14 +1,15 @@
 # 📑 Product Requirements Document (PRD)
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Document Control
-- **Document Version**: `3.1.0`
-- **Product Name**: Intelligent Placement Management System (IPMS Elite)
+- **Document Version**: `3.2.0`
+- **Product Name**: Intelligent Placement Management System (IPMS)
+- **Institution**: Malnad College of Engineering, Hassan
 - **Status**: Production Approved
 - **Target Audience**: Product Managers, Engineering Leads, System Architects, QA Engineers, University Placement Officers
-- **Last Updated**: October 2026
+- **Last Updated**: December 2026
 
 ---
 
@@ -21,7 +22,7 @@ University campus placements represent one of the most critical operational mile
 - Disconnected interview rounds lacking automated cutoff progression and real-time candidate status transparency.
 - A complete lack of executive intelligence, forcing placement directors to guess placement statistics instead of querying real-time institutional databases.
 
-**IPMS Elite** is an autonomous, forensic-grade, AI-orchestrated campus recruitment ecosystem designed to unify University Placement Offices, Visiting Enterprise Recruiters, and Student Candidates onto a synchronized, role-gated platform.
+**IPMS** is an autonomous, forensic-grade, AI-orchestrated campus recruitment ecosystem designed to unify University Placement Offices, Visiting Enterprise Recruiters, and Student Candidates onto a synchronized, role-gated platform.
 
 ---
 

@@ -1,4 +1,4 @@
-# 🏗️ System Architecture & Engineering Blueprint (IPMS Elite)
+# 🏗️ System Architecture & Engineering Blueprint (IPMS)
 
 ## 1. Architectural Overview
 
@@ -30,7 +30,8 @@
 - **Routing**: React Router DOM v6 with role-guarded `ProtectedRoute` wrapper.
 - **State Management**: React Query (TanStack Query v5) for server cache synchronization and local component state.
 - **Design System**: Tailored shadcn/ui components built on Radix UI primitives.
-- **Computer Vision**: TensorFlow.js and COCO-SSD neural network inference for client-side multi-person and device gadget detection.
+- **Computer Vision**: TensorFlow.js (`@tensorflow/tfjs`), COCO-SSD (`mobilenet_v2` primary, `lite_mobilenet_v2` fallback), BlazeFace, and native `FaceDetector` for client-side multi-person, gaze-away, and gadget detection (`src/lib/proctorDetection.ts`).
+- **Reporting & Visualizations**: Recharts (`ReportVisualizationsSection.tsx` + `src/lib/reportVisualizations.ts`) with 7 preset report charts and natural-language custom chart generation via `/api/gemini`.
 - **Document Processing**: `pdfjs-dist` for PDF rendering/text extraction and `mammoth` for DOCX parsing.
 
 ### 2.2 API & Serverless Relay Layer
@@ -44,8 +45,9 @@
   - `tests`: Assessments, duration, question bank, proctor configuration, registration deadlines.
   - `schedules`: Candidate test registration and enrollment records.
   - `test_attempts`: Exam scores, answers, tab switch logs, proctor events, and auto-submit status.
-  - `notifications`: Activity feed records for all 3 user roles with realtime publication.
-  - `audit_logs`: Immutable security tracking of user operations.
+  - `notifications`: Activity feed records for all 3 user roles with deferred realtime publication (`NotificationCenter.tsx`).
+  - `company_invites`: Recruiter and admin invitation tokens with revocation support and RLS enforcement.
+  - `audit_logs`: Immutable security tracking of user operations (`useAuditLog.ts` gracefully disables session logging on `PGRST205`/`42P01`).
 - **Storage Buckets**:
   - `resumes` (public, 1MB max)
   - `certificates` (public, 800KB max)
@@ -60,6 +62,7 @@
    - WebCam analysis operates 100% on the client device (privacy-preserving).
    - Suspicious objects (cell phones, secondary laptops, books) trigger warnings with configurable countdown grace periods.
    - Second offenses trigger automatic examination submission.
-3. **Session Timeout & MFA**:
-   - Inactivity timer monitors user gestures and forces re-authentication after idle duration.
-   - TOTP authenticator integration for administrative accounts.
+3. **Session Timeout, Role Revocation & Universal 2FA**:
+   - Inactivity timer (`useSessionTimeout`) monitors user gestures and forces re-authentication after idle duration.
+   - TOTP authenticator verification (`AdminDeleteWith2FADialog.tsx`, bound to `gowdaroshan49@gmail.com`) gates destructive admin deletions and invite cancellations.
+   - Dynamic invite revocation in `useAuth.tsx` preserves base accounts while stripping revoked recruiter/admin roles.

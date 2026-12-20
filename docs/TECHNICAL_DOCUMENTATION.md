@@ -1,11 +1,11 @@
 # 📘 System Technical Documentation & Architectural Blueprint
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Document Information
-- **Title**: IPMS Elite Technical Architecture & System Blueprint
-- **Version**: 3.1.0 (Enterprise Campus Edition)
+- **Title**: IPMS Technical Architecture & System Blueprint
+- **Version**: 3.2.0 (Malnad College of Engineering Edition)
 - **Target Audience**: Software Engineers, DevOps, System Architects, QA Engineers
 - **Maintainers**: Core Platform Engineering Team
 
@@ -39,8 +39,9 @@
    - **Routing**: React Router DOM v6 with route-level security via `ProtectedRoute` enforcing role access (`student`, `admin`, `company`).
    - **State & Server Cache Management**: TanStack React Query v5 with optimistic UI updates and automated invalidation.
    - **Component System**: shadcn/ui built on headless Radix UI primitives for full keyboard navigation and WAI-ARIA compliance.
-   - **Client-Side Neural Network**: TensorFlow.js (`@tensorflow/tfjs` v4.22) running the COCO-SSD object detection model in browser memory for privacy-preserving webcam analysis.
-   - **Data Visualization**: Recharts v2.15 for interactive responsive charts; ReactMarkdown v10 with Remark-GFM v4 for formatted tables and KPI cards.
+   - **Client-Side Neural Network**: TensorFlow.js (`@tensorflow/tfjs` v4.22) running COCO-SSD (`mobilenet_v2` primary / `lite_mobilenet_v2` fallback) + BlazeFace (`@tensorflow-models/blazeface` v0.1.0) + native `FaceDetector` with strict confidence floors and bounding-box geometry checks (`src/lib/proctorDetection.ts`).
+   - **Data Visualization**: Recharts v2.15 for interactive responsive charts and report visualization builder (`ReportVisualizationsSection.tsx` + `src/lib/reportVisualizations.ts`); ReactMarkdown v10 with Remark-GFM v4 for formatted tables and KPI cards.
+   - **Security & Account Lifecycle**: `AdminDeleteWith2FADialog.tsx` (universal TOTP 2FA gate bound to `gowdaroshan49@gmail.com`), dynamic invite revocation in `useAuth.tsx`, and unified `fetchCompanyForUser` lookup (`src/lib/companyLookup.ts`).
 
 2. **Serverless API Relay Layer (Vercel Functions)**:
    - **`/api/gemini`**: Node.js edge proxy that routes LLM requests between Groq and Google Gemini 2.5 Flash with automatic key rotation and fallback handling. Prevents exposing secret API keys to client browsers.

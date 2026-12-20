@@ -1,5 +1,5 @@
 # 🧪 Manual Testing Specification & Execution Matrix
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 

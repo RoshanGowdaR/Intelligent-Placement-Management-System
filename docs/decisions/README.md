@@ -1,10 +1,10 @@
 # 🏛️ Architecture Decision Records (ADRs)
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Overview
-This directory contains the historical Architecture Decision Records (ADRs) documenting critical design choices, rationale, trade-offs, and consequences for IPMS Elite.
+This directory contains the historical Architecture Decision Records (ADRs) documenting critical design choices, rationale, trade-offs, and consequences for IPMS.
 
 ### Index of Records:
 - [**ADR-0001**: Client-Side TensorFlow.js Computer Vision for Exam Proctoring](0001-client-side-tensorflow-proctoring.md)

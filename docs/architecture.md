@@ -1,10 +1,10 @@
 # 🏗️ System Architecture & Engineering Blueprint
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Document Control
-- **Document ID**: `IPMS-ARCH-2026-V3.0`
+- **Document ID**: `IPMS-ARCH-2026-V3.2`
 - **Classification**: Highly Recommended Technical Reference
 - **Status**: Production Approved
 - **Architectural Paradigm**: Distributed Single-Page Application (SPA) + PostgREST BaaS + Serverless AI & SMTP Relays
@@ -13,13 +13,13 @@
 
 ## 1. System Topology & Architectural Overview
 
-The **Intelligent Placement Management System (IPMS Elite)** operates as a distributed, event-driven web application composed of three distinct architectural tiers:
+The **Intelligent Placement Management System (IPMS)** operates as a distributed, event-driven web application composed of three distinct architectural tiers:
 
 ```
 +-----------------------------------------------------------------------------------------+
 |                                TIER 1: CLIENT PRESENTATION                              |
 |   React 18.3 • TypeScript 5.8 • Vite 5.4 • Tailwind CSS v3 • shadcn/ui • Radix UI      |
-|   Client-Side Neural Inference: TensorFlow.js (COCO-SSD v2.2.3 in WebGL/RAM)           |
+|   Client-Side Vision: TensorFlow.js (COCO-SSD mobilenet_v2 + BlazeFace + FaceDetector) |
 +--------------------------------------------+--------------------------------------------+
                                              |
                      HTTPS (TLS 1.3) / WebSocket WSS / REST PostgREST
@@ -49,12 +49,12 @@ The **Intelligent Placement Management System (IPMS Elite)** operates as a distr
 ### 2.1 Web Presentation Engine (Frontend SPA)
 - **Role-Gated Routing (`ProtectedRoute`)**: Intercepts every route transition (`/dashboard/*`, `/admin/*`, `/company/*`). Verifies the active JWT session and validates user role metadata before mounting view components.
 - **Client Cache Synchronization (`TanStack Query v5`)**: Manages asynchronous server state with intelligent background invalidation, optimistic updates, and automatic caching.
-- **Realtime Notification Consumer**: Subscribes to Supabase WebSocket channels (`postgres_changes` on `notifications` table) to stream live notifications directly into the UI without page reloads.
+- **Realtime Notification Consumer**: Subscribes to Supabase WebSocket channels (`postgres_changes` on `notifications` table, deferred by 200ms and keyed to `user?.id` in `NotificationCenter.tsx`) to stream live notifications without premature WebSocket teardown.
 
 ### 2.2 Client-Side Computer Vision Engine (Privacy-Preserving Anti-Cheat)
-- **Engine**: `@tensorflow/tfjs` + `@tensorflow-models/coco-ssd` running MobileNetV2.
+- **Engine**: `@tensorflow/tfjs` + `@tensorflow-models/coco-ssd` (`mobilenet_v2` primary, `lite_mobilenet_v2` fallback) + `@tensorflow-models/blazeface` (`maxFaces: 10, scoreThreshold: 0.20`) + optional browser native `FaceDetector`.
 - **Communication**: Zero network transmission. Video frames are captured from `navigator.mediaDevices.getUserMedia()` into an ephemeral HTML5 `<video>` element in browser RAM.
-- **Inference Pipeline**: Runs every 500ms (2 FPS). Detects objects with confidence $\ge 0.65$. If an unauthorized object (`cell phone`, `tablet`, `laptop`) or multiple faces are recognized, the engine fires an alert chime and dispatches a JSON record to `test_attempts.proctor_events`.
+- **Inference Pipeline**: Runs every `450ms`. `src/lib/proctorDetection.ts` enforces strict confidence floors (`>= 0.50` for `cell phone`, `>= 0.68` for `laptop`/`tablet`/`tv`/`book`), bounding-box plausibility (`isPlausibleDeviceBox`), and 2-frame debounce (`consecutive_frames: 2`). Gaze-away checks use BlazeFace eye/nose/mouth yaw (`|yawOffset| > 0.22`) and pitch (`pitchRatio > 0.75`). Violations fire once per sighting and dispatch JSON telemetry to `test_attempts.proctor_events`.
 
 ### 2.3 Edge Serverless Proxy Layer (`/api/gemini`)
 - **Purpose**: Protects private API keys from browser inspection.
@@ -81,10 +81,10 @@ sequenceDiagram
     Candidate->>SPA: Click "Start Assessment"
     SPA->>SPA: Request Fullscreen Mode
     SPA->>CV: Initialize Webcam & Load COCO-SSD
-    loop Every 500ms
-        CV->>CV: Inspect Video Frame
-        alt Cellphone Detected (Confidence >= 65%)
-            CV->>SPA: Trigger Gadget Alert Chime
+    loop Every 450ms
+        CV->>CV: Inspect Video Frame (COCO-SSD + BlazeFace)
+        alt Prohibited Device Confirmed (2 frames, floor >= 0.50 phone / >= 0.68 other)
+            CV->>SPA: Trigger Alert Once on State Transition
             SPA->>Edge: Append Event to test_attempts.proctor_events
         end
     end

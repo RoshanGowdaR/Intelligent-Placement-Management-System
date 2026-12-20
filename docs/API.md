@@ -1,10 +1,10 @@
 # 🔌 API Specification & Endpoint Documentation
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Overview
-IPMS Elite exposes edge serverless microservices via Vercel Functions alongside auto-generated Supabase PostgREST endpoints. All communications require TLS 1.3 encryption and JSON payloads.
+IPMS exposes edge serverless microservices via Vercel Functions alongside auto-generated Supabase PostgREST endpoints. All communications require TLS 1.3 encryption and JSON payloads.
 
 ---
 
@@ -61,16 +61,19 @@ Routes natural language inference to Groq Cloud (`llama-3.3-70b-versatile`) or G
 ---
 
 ### 2.2 `POST /api/send-email`
-Dispatches automated tokenized invitations and recruitment notifications using Gmail SMTP transport.
+Dispatches automated tokenized recruiter and administrator (`action: "admin_invite"`) invitations and recruitment notifications using Gmail SMTP transport (IPv4).
 
 #### Request Body
 ```json
 {
   "to": "talent@microsoft.com",
-  "subject": "Campus Recruitment Drive 2026 Invitation",
-  "html": "<p>You have been invited by the university placement cell. Register at: https://univ.edu/company/register?token=abc-123</p>"
+  "companyName": "Microsoft",
+  "action": "recruiter_invite",
+  "inviteLink": "https://univ.edu/company/register?token=abc-123"
 }
 ```
+
+When `action` is `"admin_invite"` (or `companyName` is `"Placement Admin"`), the endpoint automatically selects the Placement Administrator HTML invitation template. Custom `subject` and `html` overrides are also accepted.
 
 #### Success Response (`200 OK`)
 ```json

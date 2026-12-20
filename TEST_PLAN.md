@@ -1,11 +1,11 @@
 # 📋 Master Software Test Plan (IEEE 829 Standard)
-## Intelligent Placement Management System (IPMS Elite)
+## Intelligent Placement Management System (IPMS)
 
 ---
 
 ### Document Control
 - **Document ID**: `IPMS-STP-2026-V1.0`
-- **Project**: Intelligent Placement Management System (IPMS Elite)
+- **Project**: Intelligent Placement Management System (IPMS)
 - **Author**: Lead QA & System Engineering Team
 - **Status**: Approved & Active
 - **Target Release**: Campus Recruitment Cycle 2026
@@ -14,7 +14,7 @@
 
 ## 1. Introduction & Executive Summary
 
-The **Intelligent Placement Management System (IPMS Elite)** is a full-stack, mission-critical university campus placement platform. It provides role-gated interfaces for three distinct personas:
+The **Intelligent Placement Management System (IPMS)** is a full-stack, mission-critical university campus placement platform. It provides role-gated interfaces for three distinct personas:
 1. **Student Candidates**: Profile creation, resume/certificate verification, assessment enrollment, real-time AI-proctored test execution, drive round tracking, and notifications.
 2. **Placement Administrators**: Institutional oversight, company registration & invitations, AI-assisted question generation, exam scheduling, live proctoring audit trails, candidate forensics, and AI placement analytics.
 3. **Visiting Recruiters / Companies**: Multi-round drive pipeline management, custom assessment cutoffs, applicant evaluation, round progression (gating), and hiring analytics.

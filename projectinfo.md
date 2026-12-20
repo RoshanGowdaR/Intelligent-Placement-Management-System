@@ -1,4 +1,4 @@
-# 🎓 Intelligent Placement Management System (IPMS Elite)
+# 🎓 Intelligent Placement Management System (IPMS)
 ## Comprehensive Technical Documentation & Project Status
 
 > **Current Version:** v3.5 (Production Ready)  
@@ -29,9 +29,9 @@
 
 ## 1. Executive Summary
 
-The **Intelligent Placement Management System (IPMS Elite)** is an enterprise campus recruitment automation ecosystem designed for higher education institutions, corporate talent acquisition teams, and engineering students. 
+The **Intelligent Placement Management System (IPMS)** is an enterprise campus recruitment automation ecosystem designed for higher education institutions, corporate talent acquisition teams, and engineering students. 
 
-Traditional university placements suffer from fragmented communication, reliance on insecure spreadsheets, lack of test integrity, and manual eligibility screening. IPMS Elite resolves these challenges through:
+Traditional university placements suffer from fragmented communication, reliance on insecure spreadsheets, lack of test integrity, and manual eligibility screening. IPMS resolves these challenges through:
 - **Autonomous Multi-Stage Recruitment Drive Engine**: Recruiter onboarding, automated round transitions, and eligibility gating.
 - **Deep Document Extraction with Gemini AI**: Instant parsing of company brochures and job descriptions into structured database parameters.
 - **Forensic Anti-Cheat Assessment Platform**: Client-side computer vision (TensorFlow.js / COCO-SSD) face verification, tab-switch monitoring, and fullscreen lock.
