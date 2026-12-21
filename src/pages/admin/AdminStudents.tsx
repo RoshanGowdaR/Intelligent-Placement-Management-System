@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 import { StudentProfileDialog } from "@/components/profile/StudentProfileDialog";
+import { ResumeScoreBadges } from "@/components/resume/ResumeScoreCard";
 
 type Profile = Tables<"profiles">;
 
@@ -26,6 +27,9 @@ interface AccountUser {
   usn?: string | null;
   created_at?: string;
   resume_url?: string | null;
+  resume_ai_score?: number | null;
+  resume_ats_score?: number | null;
+  resume_analysis?: any;
   avatar_url?: string | null;
   skills?: string[] | null;
 }
@@ -136,6 +140,9 @@ export default function AdminStudents() {
             usn: p.usn,
             created_at: p.created_at,
             resume_url: p.resume_url,
+            resume_ai_score: (p as any).resume_ai_score ?? null,
+            resume_ats_score: (p as any).resume_ats_score ?? null,
+            resume_analysis: (p as any).resume_analysis ?? null,
             avatar_url: p.avatar_url,
             skills: p.skills,
           });
@@ -333,8 +340,8 @@ export default function AdminStudents() {
 
       {/* Main Accounts Table */}
       <Card className="rounded-3xl border-border/70 overflow-hidden shadow-sm bg-card">
-        <CardContent className="p-0">
-          <Table>
+        <CardContent className="p-0 overflow-x-auto">
+          <Table className="min-w-[920px]">
             <TableHeader className="bg-muted/30">
               <TableRow className="border-border/60">
                 <TableHead className="text-xs font-bold uppercase tracking-wider py-4 pl-6">Name / Account</TableHead>
@@ -342,6 +349,7 @@ export default function AdminStudents() {
                 <TableHead className="text-xs font-bold uppercase tracking-wider py-4">Branch / Department</TableHead>
                 <TableHead className="text-xs font-bold uppercase tracking-wider py-4">CGPA</TableHead>
                 <TableHead className="text-xs font-bold uppercase tracking-wider py-4">Year</TableHead>
+                <TableHead className="text-xs font-bold uppercase tracking-wider py-4 whitespace-nowrap">AI / ATS Score</TableHead>
                 <TableHead className="text-xs font-bold uppercase tracking-wider py-4">Status</TableHead>
                 <TableHead className="text-xs font-bold uppercase tracking-wider py-4 pr-6 text-right">Actions</TableHead>
               </TableRow>
@@ -442,6 +450,19 @@ export default function AdminStudents() {
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )
+                      ) : (
+                        <span className="text-muted-foreground text-[10px]">—</span>
+                      )}
+                    </TableCell>
+
+                    {/* AI / ATS Resume Score */}
+                    <TableCell className="py-4 whitespace-nowrap">
+                      {isStudent ? (
+                        <ResumeScoreBadges
+                          aiScore={u.resume_ai_score}
+                          atsScore={u.resume_ats_score}
+                          compact
+                        />
                       ) : (
                         <span className="text-muted-foreground text-[10px]">—</span>
                       )}

@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { ReportVisualizationsSection } from "@/components/reports/ReportVisualizationsSection";
 import { StudentProfileDialog } from "@/components/profile/StudentProfileDialog";
+import { ResumeScoreBadges } from "@/components/resume/ResumeScoreCard";
 import { getCompanyRounds, type CompanyRoundDetail } from "@/lib/companyDetails";
 
 const getShortlistStorageKey = (companyId?: string | null, userId?: string | null) =>
@@ -40,6 +41,7 @@ const reportsCache: Record<string, {
   dbRounds: any[];
   reportData: any[];
   shortlistedIds: string[];
+  companyResumeMap: Record<string, any>;
 }> = {};
 
 export default function CompanyReports() {
@@ -50,6 +52,7 @@ export default function CompanyReports() {
   const [dbRounds, setDbRounds] = useState<any[]>(cached?.dbRounds ?? []);
   const [reportData, setReportData] = useState<any[]>(cached?.reportData ?? []);
   const [shortlistedIds, setShortlistedIds] = useState<Set<string>>(new Set(cached?.shortlistedIds ?? []));
+  const [companyResumeMap, setCompanyResumeMap] = useState<Record<string, any>>(cached?.companyResumeMap ?? {});
   const [shortlistingId, setShortlistingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(!cached);
   const [selectedAuditRow, setSelectedAuditRow] = useState<any | null>(null);
@@ -104,7 +107,7 @@ export default function CompanyReports() {
 
       let rows: any[] = [];
       if (testIds.length > 0) {
-        const [attemptsRes, profilesRes] = await Promise.all([
+        const [attemptsRes, profilesRes, compResumesRes] = await Promise.all([
           supabase
             .from("test_attempts")
             .select("id, student_id, test_id, total_score, scores, passed, tab_switches, auto_submitted, proctor_events, completed_at")
@@ -112,15 +115,28 @@ export default function CompanyReports() {
             .order("completed_at", { ascending: false }),
           supabase
             .from("profiles")
-            .select("id, name, email, usn, branch, cgpa, skills, resume_url, avatar_url, headline, bio, linkedin_url, github_url, portfolio_url, year_of_passing"),
+            .select("*"),
+          comp?.id
+            ? (supabase.from("company_resume_analyses" as any) as any)
+                .select("*")
+                .eq("company_id", comp.id)
+            : Promise.resolve({ data: [], error: null }),
         ]);
         if (attemptsRes.error) throw attemptsRes.error;
         const profileMap: Record<string, any> = {};
         (profilesRes.data ?? []).forEach((p: any) => { profileMap[p.id] = p; });
+        const crMap: Record<string, any> = {};
+        if (!compResumesRes?.error && Array.isArray(compResumesRes?.data)) {
+          compResumesRes.data.forEach((cr: any) => {
+            if (cr.student_id) crMap[cr.student_id] = cr;
+          });
+        }
+        setCompanyResumeMap(crMap);
         rows = (attemptsRes.data ?? []).map((a: any) => ({
           ...a,
           profiles: profileMap[a.student_id] || null,
           tests: testMap[a.test_id] || null,
+          companyResume: crMap[a.student_id] || null,
         }));
       }
       setReportData(rows);
@@ -178,12 +194,17 @@ export default function CompanyReports() {
       writeLocalShortlists(comp?.id, user.id, shortlisted);
       setShortlistedIds(shortlisted);
       const nextRounds = comp?.id ? getCompanyRounds(comp, loadedDbRounds) : [];
+      const nextCrMap: Record<string, any> = {};
+      rows.forEach((r: any) => {
+        if (r.student_id && r.companyResume) nextCrMap[r.student_id] = r.companyResume;
+      });
       reportsCache[user.id] = {
         company: comp,
         companyRounds: nextRounds,
         dbRounds: loadedDbRounds,
         reportData: rows,
         shortlistedIds: Array.from(shortlisted),
+        companyResumeMap: nextCrMap,
       };
     } catch (err: any) {
       console.error("Error fetching report data:", err);
@@ -469,7 +490,7 @@ export default function CompanyReports() {
           </div>
         ) : (
           <div className="w-full overflow-x-auto -mx-1 px-1">
-            <table className="w-full min-w-[1040px] text-left text-xs text-muted-foreground">
+            <table className="w-full min-w-[1160px] text-left text-xs text-muted-foreground">
               <thead className="bg-muted/50 uppercase text-muted-foreground font-semibold border-b border-border">
                 <tr>
                   <th className="p-3 whitespace-nowrap">Candidate</th>
@@ -479,6 +500,7 @@ export default function CompanyReports() {
                   <th className="p-3 whitespace-nowrap">Status</th>
                   <th className="p-3 whitespace-nowrap">Proctor Summary</th>
                   <th className="p-3 whitespace-nowrap">Submitted At</th>
+                  <th className="p-3 whitespace-nowrap">AI / ATS Score</th>
                   <th className="p-3 whitespace-nowrap">Profile</th>
                   <th className="p-3 text-right whitespace-nowrap">Shortlist</th>
                 </tr>
@@ -559,6 +581,19 @@ export default function CompanyReports() {
                       </td>
                       <td className="p-3 text-muted-foreground whitespace-nowrap">
                         {row.completed_at ? new Date(row.completed_at).toLocaleDateString() : "-"}
+                      </td>
+                      <td className="p-3 whitespace-nowrap">
+                        {(() => {
+                          const cr = row.companyResume || companyResumeMap[row.student_id];
+                          return (
+                            <ResumeScoreBadges
+                              matchScore={cr?.match_score ?? null}
+                              aiScore={cr?.ai_score ?? row.profiles?.resume_ai_score ?? null}
+                              atsScore={cr?.ats_score ?? row.profiles?.resume_ats_score ?? null}
+                              compact
+                            />
+                          );
+                        })()}
                       </td>
                       <td className="p-3 whitespace-nowrap">
                         <Button
@@ -781,6 +816,8 @@ export default function CompanyReports() {
         initialData={profileStudentData}
         open={profileOpen}
         onOpenChange={setProfileOpen}
+        companyId={company?.id}
+        companyName={company?.name}
       />
 
     </div>

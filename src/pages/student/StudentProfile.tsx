@@ -24,6 +24,12 @@ import {
   Briefcase, GraduationCap, Award, Languages, Settings2, Code, Link2, FileCheck
 } from "lucide-react";
 import { formatExternalUrl } from "@/lib/utils";
+import {
+  extractResumeText,
+  analyzeResumeWithAI,
+  type ResumeAnalysisResult,
+} from "@/lib/resumeAnalyzer";
+import { ResumeScoreCard, ResumeScoreBadges } from "@/components/resume/ResumeScoreCard";
 
 interface MarksCardEntry {
   semester: number;
@@ -77,6 +83,8 @@ export default function StudentProfile() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [resumeUrl, setResumeUrl] = useState<string | null>(null);
+  const [resumeAnalysis, setResumeAnalysis] = useState<ResumeAnalysisResult | null>(null);
+  const [scanningResume, setScanningResume] = useState(false);
   const [cloudResumeInput, setCloudResumeInput] = useState("");
   const [isLateralEntry, setIsLateralEntry] = useState<boolean | null>(null);
   const [currentSemester, setCurrentSemester] = useState<number | null>(null);
@@ -144,6 +152,22 @@ export default function StudentProfile() {
         setAvatarUrl(d.avatar_url ?? null);
         setResumeUrl(d.resume_url ?? null);
         if (d.resume_url) setCloudResumeInput(d.resume_url);
+        if (d.resume_analysis && typeof d.resume_analysis === "object" && (d.resume_ai_score != null || d.resume_ats_score != null)) {
+          setResumeAnalysis({
+            ...(d.resume_analysis as any),
+            aiScore: d.resume_ai_score ?? d.resume_analysis.aiScore ?? 0,
+            atsScore: d.resume_ats_score ?? d.resume_analysis.atsScore ?? 0,
+            matchScore: null,
+            analyzedAt: d.resume_analyzed_at ?? d.resume_analysis.analyzedAt,
+          });
+        } else {
+          try {
+            const cachedRaw = localStorage.getItem(`ipms_resume_analysis_${user.id}`);
+            if (cachedRaw) setResumeAnalysis(JSON.parse(cachedRaw));
+          } catch {
+            // ignore storage errors
+          }
+        }
         setIsLateralEntry(d.is_lateral_entry ?? null);
         setCurrentSemester(d.current_semester ?? null);
         setMarksCards((d.marks_cards as MarksCardEntry[]) ?? []);
@@ -341,16 +365,23 @@ export default function StudentProfile() {
 
   const handleResumeUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file || !user) return;
     const MAX_RESUME_SIZE = 1 * 1024 * 1024; // 1 MB limit to fit 150 students in 1GB
     if (file.size > MAX_RESUME_SIZE) {
-      toast.error(`File size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 1 MB campus quota. Please upload an optimized PDF under 1 MB, or link your Google Drive resume URL below!`, { duration: 6000 });
+      toast.error(`File size (${(file.size / (1024 * 1024)).toFixed(2)} MB) exceeds the 1 MB campus quota. Please upload an optimized PDF/DOCX under 1 MB, or link your Google Drive resume URL below!`, { duration: 6000 });
       return;
     }
-    if (!file.name.toLowerCase().endsWith(".pdf")) { toast.error("Only PDF files are accepted for résumé"); return; }
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith(".pdf") && !lowerName.endsWith(".docx") && !lowerName.endsWith(".txt") && !lowerName.endsWith(".md")) {
+      toast.error("Please upload a PDF, DOCX, or TXT file for your résumé.");
+      return;
+    }
 
     setUploading(true);
-    const fileName = `${form.usn.trim() || "CANDIDATE"}_${form.name.trim().replace(/\s+/g, "_") || "Resume"}.pdf`;
+    setScanningResume(true);
+    const ext = lowerName.endsWith(".docx") ? "docx" : lowerName.endsWith(".txt") ? "txt" : lowerName.endsWith(".md") ? "md" : "pdf";
+    const fileName = `${form.usn.trim() || "CANDIDATE"}_${form.name.trim().replace(/\s+/g, "_") || "Resume"}.${ext}`;
     const path = `${user.id}/${fileName}`;
 
     try {
@@ -362,6 +393,7 @@ export default function StudentProfile() {
           toast.error("Upload failed: " + uploadError.message);
         }
         setUploading(false);
+        setScanningResume(false);
         return;
       }
 
@@ -369,16 +401,40 @@ export default function StudentProfile() {
       setResumeUrl(publicUrl);
       setCloudResumeInput(publicUrl);
 
-      await supabase.from("profiles").update({
+      // Immediately extract text and scan résumé for AI & ATS scores
+      const resumeText = await extractResumeText(file);
+      const analysis = await analyzeResumeWithAI({ text: resumeText, fileName: file.name });
+      setResumeAnalysis(analysis);
+      try {
+        localStorage.setItem(`ipms_resume_analysis_${user.id}`, JSON.stringify(analysis));
+      } catch {
+        // ignore storage quota errors
+      }
+
+      const { error: profileErr } = await supabase.from("profiles").update({
         resume_url: publicUrl,
         profile_completion_percentage: readinessPercentage,
-      }).eq("id", user.id);
+        resume_ai_score: analysis.aiScore,
+        resume_ats_score: analysis.atsScore,
+        resume_analysis: analysis,
+        resume_analyzed_at: analysis.analyzedAt,
+      } as any).eq("id", user.id);
 
-      toast.success("Résumé PDF uploaded successfully (under 1 MB quota)!");
+      if (profileErr) {
+        // Fallback when migration columns aren't deployed yet
+        await supabase.from("profiles").update({
+          resume_url: publicUrl,
+          profile_completion_percentage: readinessPercentage,
+        }).eq("id", user.id);
+        console.warn("Resume score columns update notice:", profileErr.message);
+      }
+
+      toast.success(`Résumé uploaded & scanned! AI Score: ${analysis.aiScore}% · ATS Score: ${analysis.atsScore}%`);
     } catch (err: any) {
       toast.error("Upload error: " + (err.message || "Failed uploading resume"));
     } finally {
       setUploading(false);
+      setScanningResume(false);
     }
   };
 
@@ -884,6 +940,13 @@ export default function StudentProfile() {
                           Not Attached Yet
                         </Badge>
                       )}
+                      {resumeAnalysis && (
+                        <ResumeScoreBadges
+                          aiScore={resumeAnalysis.aiScore}
+                          atsScore={resumeAnalysis.atsScore}
+                          compact
+                        />
+                      )}
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-0.5">
                       Recruiters and admins can preview and download this PDF when reviewing your candidate profile.
@@ -895,9 +958,9 @@ export default function StudentProfile() {
                   <label className="cursor-pointer inline-block">
                     <input
                       type="file"
-                      accept=".pdf"
+                      accept=".pdf,.docx,.txt,.md"
                       className="hidden"
-                      disabled={uploading}
+                      disabled={uploading || scanningResume}
                       onChange={handleResumeUpload}
                     />
                     <Button
@@ -906,11 +969,11 @@ export default function StudentProfile() {
                       variant={resumeUrl ? "outline" : "default"}
                       asChild
                       className={`h-8 text-xs rounded-xl ${!resumeUrl ? "bg-[#5b51d8] hover:bg-[#4d43cc] text-white" : "border-border"}`}
-                      disabled={uploading}
+                      disabled={uploading || scanningResume}
                     >
                       <span>
-                        {uploading ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 mr-1.5" />}
-                        {uploading ? "Uploading PDF..." : resumeUrl ? "Replace File" : "Upload PDF"}
+                        {uploading || scanningResume ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 mr-1.5" />}
+                        {scanningResume ? "Scanning AI & ATS..." : uploading ? "Uploading..." : resumeUrl ? "Replace & Re-scan" : "Upload & Scan"}
                       </span>
                     </Button>
                   </label>
@@ -941,6 +1004,23 @@ export default function StudentProfile() {
                   )}
                 </div>
               </div>
+
+              {/* AI & ATS Resume Score Report */}
+              {scanningResume && (
+                <div className="flex items-center gap-2.5 rounded-xl border border-primary/25 bg-primary/5 px-4 py-3 text-xs font-semibold text-primary">
+                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                  <span>Scanning your résumé with AI &amp; checking ATS compatibility...</span>
+                </div>
+              )}
+
+              {resumeAnalysis && !scanningResume && (
+                <div className="pt-2 border-t border-border/40">
+                  <ResumeScoreCard
+                    analysis={resumeAnalysis}
+                    title="Your Résumé AI & ATS Score"
+                  />
+                </div>
+              )}
 
               {/* Cloud Resume Link Option (Zero Supabase Bucket Limit) */}
               <div className="pt-2 border-t border-border/40 flex flex-col sm:flex-row items-center gap-2">

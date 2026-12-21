@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import CompanyLogo from "@/components/CompanyLogo";
 import { CompanyDetailsDialog } from "@/components/company/CompanyDetailsDialog";
 import { evaluateStudentEligibility, getCompanyRounds } from "@/lib/companyDetails";
+import { readLocalCompanyResumes } from "@/lib/resumeAnalyzer";
+import { ResumeScoreBadges } from "@/components/resume/ResumeScoreCard";
 import {
   Search, Building2, CheckCircle2, XCircle, ArrowRight, Briefcase,
   MapPin, DollarSign, Sparkles, Filter, ShieldCheck, Globe, Layers, Eye
@@ -17,6 +19,7 @@ export default function StudentCompanies() {
   const { user } = useAuth();
   const [companies, setCompanies] = useState<any[]>([]);
   const [roundsByCompany, setRoundsByCompany] = useState<Record<string, any[]>>({});
+  const [companyResumes, setCompanyResumes] = useState<Record<string, any>>({});
   const [selectedCompany, setSelectedCompany] = useState<any | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [profile, setProfile] = useState<any>(null);
@@ -47,6 +50,22 @@ export default function StudentCompanies() {
           rMap[r.company_id].push(r);
         });
         setRoundsByCompany(rMap);
+
+        // Load student's per-company tailored resume match/ATS/AI scores
+        const resumeMap: Record<string, any> = { ...readLocalCompanyResumes(user.id) };
+        try {
+          const { data: compResumes } = await (supabase.from("company_resume_analyses" as any) as any)
+            .select("*")
+            .eq("student_id", user.id);
+          if (Array.isArray(compResumes)) {
+            compResumes.forEach((cr: any) => {
+              if (cr.company_id) resumeMap[cr.company_id] = cr;
+            });
+          }
+        } catch {
+          // ignore if migration not yet applied
+        }
+        setCompanyResumes(resumeMap);
 
         let compList: any[] = compRes.data ?? [];
 
@@ -417,6 +436,18 @@ export default function StudentCompanies() {
                   </div>
                 )}
 
+                {/* Tailored Resume Match/ATS/AI Score Pills */}
+                {companyResumes[c.id] && (
+                  <div className="pt-1">
+                    <ResumeScoreBadges
+                      matchScore={companyResumes[c.id].match_score}
+                      aiScore={companyResumes[c.id].ai_score}
+                      atsScore={companyResumes[c.id].ats_score}
+                      compact
+                    />
+                  </div>
+                )}
+
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
@@ -457,6 +488,11 @@ export default function StudentCompanies() {
         viewerRole="student"
         studentProfile={profile}
         dbRounds={selectedCompany ? roundsByCompany[selectedCompany.id] : null}
+        onCompanyResumeAnalyzed={(rec) => {
+          if (rec?.company_id) {
+            setCompanyResumes((prev) => ({ ...prev, [rec.company_id]: rec }));
+          }
+        }}
       />
 
     </div>

@@ -15,6 +15,7 @@ import {
   Languages, FileText, CalendarDays, Code, CheckCircle2
 } from "lucide-react";
 import { formatExternalUrl } from "@/lib/utils";
+import { ResumeScoreCard } from "@/components/resume/ResumeScoreCard";
 
 interface StudentProfileDialogProps {
   studentId: string | null;
@@ -22,6 +23,8 @@ interface StudentProfileDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onScheduleInterview?: (student: any) => void;
+  companyId?: string | null;
+  companyName?: string | null;
 }
 
 export function StudentProfileDialog({
@@ -30,11 +33,15 @@ export function StudentProfileDialog({
   open,
   onOpenChange,
   onScheduleInterview,
+  companyId,
+  companyName,
 }: StudentProfileDialogProps) {
   const [profile, setProfile] = useState<any>(initialData || null);
+  const [companyResumes, setCompanyResumes] = useState<any[]>([]);
 
   useEffect(() => {
     if (!open || !studentId) return;
+    setProfile(initialData || null);
     supabase
       .from("profiles")
       .select("*")
@@ -47,7 +54,25 @@ export function StudentProfileDialog({
           setProfile(initialData);
         }
       });
-  }, [open, studentId, initialData]);
+
+    // Load tailored company resume analyses (scoped to recruiter's company if provided)
+    let crQuery = (supabase.from("company_resume_analyses" as any) as any)
+      .select("*")
+      .eq("student_id", studentId)
+      .order("updated_at", { ascending: false });
+    if (companyId) {
+      crQuery = crQuery.eq("company_id", companyId);
+    }
+    crQuery
+      .then(({ data, error }: any) => {
+        if (!error && Array.isArray(data)) {
+          setCompanyResumes(data);
+        } else {
+          setCompanyResumes([]);
+        }
+      })
+      .catch(() => setCompanyResumes([]));
+  }, [open, studentId, initialData, companyId]);
 
   if (!profile) return null;
 
@@ -218,6 +243,74 @@ export function StudentProfileDialog({
             <h4 className="text-xs uppercase font-extrabold tracking-wider text-muted-foreground">About the Candidate</h4>
             <p className="text-xs sm:text-sm text-foreground leading-relaxed">{bio}</p>
           </div>
+
+          {/* AI & ATS Resume Score Breakdown (Visible to Recruiters & Admins) */}
+          {(profile.resume_ai_score != null || profile.resume_ats_score != null || companyResumes.length > 0) && (
+            <div className="space-y-3">
+              <h4 className="text-xs uppercase font-extrabold tracking-wider text-muted-foreground">
+                AI &amp; ATS Resume Evaluation
+              </h4>
+
+              {companyResumes.map((cr) => (
+                <div key={cr.id || cr.company_id} className="space-y-2">
+                  <ResumeScoreCard
+                    analysis={{
+                      ...(cr.analysis || {}),
+                      aiScore: cr.ai_score ?? cr.analysis?.aiScore,
+                      atsScore: cr.ats_score ?? cr.analysis?.atsScore,
+                      matchScore: cr.match_score ?? cr.analysis?.matchScore,
+                      matchedSkills: cr.matched_skills ?? cr.analysis?.matchedSkills ?? [],
+                      missingSkills: cr.missing_skills ?? cr.analysis?.missingSkills ?? [],
+                      fileName: cr.resume_file_name || cr.analysis?.fileName,
+                      analyzedAt: cr.updated_at || cr.analysis?.analyzedAt,
+                    }}
+                    title={companyName ? `${companyName} — Tailored Resume Score` : "Tailored Company Resume Score"}
+                    companyName={companyName || undefined}
+                  />
+                  {cr.resume_url && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs rounded-xl gap-1.5"
+                        onClick={() => window.open(formatExternalUrl(cr.resume_url), "_blank")}
+                      >
+                        <Eye className="h-3.5 w-3.5" /> View Tailored Resume
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        asChild
+                        className="h-8 text-xs rounded-xl gap-1.5"
+                      >
+                        <a
+                          href={formatExternalUrl(cr.resume_url)}
+                          download={cr.resume_file_name || "Tailored_Resume.pdf"}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Download className="h-3.5 w-3.5" /> Download Tailored Resume
+                        </a>
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {(profile.resume_ai_score != null || profile.resume_ats_score != null) && (
+                <ResumeScoreCard
+                  analysis={{
+                    ...(profile.resume_analysis || {}),
+                    aiScore: profile.resume_ai_score ?? profile.resume_analysis?.aiScore,
+                    atsScore: profile.resume_ats_score ?? profile.resume_analysis?.atsScore,
+                    matchScore: null,
+                    analyzedAt: profile.resume_analyzed_at ?? profile.resume_analysis?.analyzedAt,
+                  }}
+                  title="Portal Master Résumé — AI & ATS Score"
+                />
+              )}
+            </div>
+          )}
 
           {/* Technical Skills */}
           {skills.length > 0 && (

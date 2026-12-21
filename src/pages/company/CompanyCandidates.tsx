@@ -23,11 +23,13 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { StudentProfileDialog } from "@/components/profile/StudentProfileDialog";
+import { ResumeScoreBadges } from "@/components/resume/ResumeScoreCard";
 
 const candidatesCache: Record<string, {
   candidates: any[];
   eligibleRoster: any[];
   companyData: any;
+  companyResumeMap: Record<string, any>;
 }> = {};
 
 export default function CompanyCandidates() {
@@ -39,6 +41,7 @@ export default function CompanyCandidates() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(!cached);
   const [companyData, setCompanyData] = useState<any>(cached?.companyData ?? null);
+  const [companyResumeMap, setCompanyResumeMap] = useState<Record<string, any>>(cached?.companyResumeMap ?? {});
 
   // Profile View State
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
@@ -118,15 +121,30 @@ export default function CompanyCandidates() {
       (compTests ?? []).forEach((t: any) => { testMap[t.id] = t; });
       const testIds = (compTests ?? []).map((t: any) => t.id);
 
-      // 2. Fetch profiles (works for all students once recruiter SELECT policy is applied)
-      const { data: profilesData } = await supabase
-        .from("profiles")
-        .select("id, name, email, usn, branch, cgpa, skills, resume_url, avatar_url, headline, bio, linkedin_url, github_url, portfolio_url, year_of_passing")
-        .order("cgpa", { ascending: false });
+      // 2. Fetch profiles + per-company tailored resume scores
+      const [profilesRes, compResumesRes] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("*")
+          .order("cgpa", { ascending: false }),
+        comp?.id
+          ? (supabase.from("company_resume_analyses" as any) as any)
+              .select("*")
+              .eq("company_id", comp.id)
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      const profilesData = profilesRes.data ?? [];
+      const crMap: Record<string, any> = {};
+      if (!compResumesRes?.error && Array.isArray(compResumesRes?.data)) {
+        compResumesRes.data.forEach((cr: any) => {
+          if (cr.student_id) crMap[cr.student_id] = cr;
+        });
+      }
+      setCompanyResumeMap(crMap);
 
       const profileMap: Record<string, any> = {};
-      (profilesData ?? []).forEach((p: any) => { profileMap[p.id] = p; });
-      setEligibleRoster(profilesData ?? []);
+      profilesData.forEach((p: any) => { profileMap[p.id] = p; });
+      setEligibleRoster(profilesData);
 
       // 3. Fetch attempts for this company's tests & merge client-side
       if (testIds.length > 0) {
@@ -145,15 +163,17 @@ export default function CompanyCandidates() {
         setCandidates(merged);
         candidatesCache[user.id] = {
           candidates: merged,
-          eligibleRoster: profilesData ?? [],
+          eligibleRoster: profilesData,
           companyData: comp ?? null,
+          companyResumeMap: crMap,
         };
       } else {
         setCandidates([]);
         candidatesCache[user.id] = {
           candidates: [],
-          eligibleRoster: profilesData ?? [],
+          eligibleRoster: profilesData,
           companyData: comp ?? null,
+          companyResumeMap: crMap,
         };
       }
     } catch (err: any) {
@@ -252,6 +272,13 @@ export default function CompanyCandidates() {
                         <p className="text-xs text-muted-foreground pl-12">
                           Assessment: <strong className="text-foreground font-semibold">{c.tests?.title || "Test"}</strong> • CGPA: {c.profiles?.cgpa || "N/A"}
                         </p>
+                        <div className="pl-12 pt-1">
+                          <ResumeScoreBadges
+                            matchScore={companyResumeMap[c.student_id]?.match_score ?? null}
+                            aiScore={companyResumeMap[c.student_id]?.ai_score ?? c.profiles?.resume_ai_score ?? null}
+                            atsScore={companyResumeMap[c.student_id]?.ats_score ?? c.profiles?.resume_ats_score ?? null}
+                          />
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
@@ -326,6 +353,15 @@ export default function CompanyCandidates() {
                       ))}
                     </div>
                   )}
+
+                  <div className="mt-3">
+                    <ResumeScoreBadges
+                      matchScore={companyResumeMap[s.id]?.match_score ?? null}
+                      aiScore={companyResumeMap[s.id]?.ai_score ?? s.resume_ai_score ?? null}
+                      atsScore={companyResumeMap[s.id]?.ats_score ?? s.resume_ats_score ?? null}
+                      compact
+                    />
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-2 pt-2 border-t border-border/50">
@@ -362,6 +398,8 @@ export default function CompanyCandidates() {
         initialData={selectedStudent}
         open={profileDialogOpen}
         onOpenChange={setProfileDialogOpen}
+        companyId={companyData?.id}
+        companyName={companyData?.name}
         onScheduleInterview={(s) => {
           setProfileDialogOpen(false);
           handleOpenInterview(s);

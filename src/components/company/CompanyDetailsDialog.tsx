@@ -30,6 +30,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import CompanyLogo from "@/components/CompanyLogo";
+import { CompanyResumeUploadPanel } from "@/components/resume/CompanyResumeUploadPanel";
 import {
   getCompanyRounds,
   getCompanyJdPdf,
@@ -46,6 +47,7 @@ export interface CompanyDetailsContentProps {
   studentProfile?: any | null;
   dbRounds?: any[] | null;
   defaultTab?: "jd" | "rounds" | "eligibility";
+  onCompanyResumeAnalyzed?: (record: any) => void;
 }
 
 export function CompanyDetailsContent({
@@ -54,6 +56,7 @@ export function CompanyDetailsContent({
   studentProfile,
   dbRounds,
   defaultTab = "jd",
+  onCompanyResumeAnalyzed,
 }: CompanyDetailsContentProps) {
   const [liveRounds, setLiveRounds] = useState<any[] | null>(dbRounds ?? null);
   const [showPdfPreview, setShowPdfPreview] = useState(false);
@@ -384,6 +387,16 @@ export function CompanyDetailsContent({
               </div>
             )}
           </div>
+
+          {/* Individual Company Tailored Resume Upload & Match/ATS/AI Scoring (Students) */}
+          {isStudent && (
+            <div className="border-t border-border/60 pt-4">
+              <CompanyResumeUploadPanel
+                company={company}
+                onAnalysisSaved={onCompanyResumeAnalyzed}
+              />
+            </div>
+          )}
         </TabsContent>
 
         {/* SECTION 2: ROUNDS DETAILS (Hiring Workflow Timeline) */}
@@ -566,6 +579,7 @@ export function CompanyDetailsDialog({
   studentProfile,
   dbRounds,
   defaultTab = "jd",
+  onCompanyResumeAnalyzed,
 }: CompanyDetailsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -581,6 +595,7 @@ export function CompanyDetailsDialog({
             studentProfile={studentProfile}
             dbRounds={dbRounds}
             defaultTab={defaultTab}
+            onCompanyResumeAnalyzed={onCompanyResumeAnalyzed}
           />
         )}
       </DialogContent>
